@@ -1,5 +1,6 @@
 #pragma once
 
+#include <concepts>
 #include <functional>
 #include <iterator>
 #include <optional>
@@ -28,12 +29,15 @@ public:
     using reference = value_type;
     using pointer = void;
 
-    unfold_iterator() = default;
-    unfold_iterator(F f, State state) : f_(std::move(f)), step_(std::invoke(f_, state)) {}
+    constexpr unfold_iterator() = default;
+    constexpr unfold_iterator(F f, State state)
+        : step_(std::invoke(f, state)),
+          f_(std::move(f))
+    {}
 
-    [[nodiscard]] reference operator*() const { return step_.value().first; }
+    [[nodiscard]] constexpr reference operator*() const { return step_.value().first; }
 
-    unfold_iterator& operator++()
+    constexpr unfold_iterator& operator++()
     {
         if (step_) {
             step_ = std::invoke(f_, step_->second);
@@ -41,22 +45,38 @@ public:
         return *this;
     }
 
-    unfold_iterator operator++(int)
+    constexpr unfold_iterator operator++(int)
     {
         unfold_iterator tmp = *this;
         ++*this;
         return tmp;
     }
 
-    friend bool operator==(const unfold_iterator& a, const unfold_iterator& b)
+    friend constexpr bool operator==(const unfold_iterator& a, const unfold_iterator& b)
     {
-        return static_cast<bool>(a.step_) == static_cast<bool>(b.step_) &&
-               (!a.step_ || a.step_->second == b.step_->second);
+        if (!a.step_) {
+            return !b.step_;
+        }
+        if (!b.step_) {
+            return false;
+        }
+#if defined(__GNUC__) && !defined(__clang__)
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wmaybe-uninitialized"
+#endif
+        if constexpr (std::equality_comparable<Pair>) {
+            return *a.step_ == *b.step_;
+        } else {
+            return a.step_->second == b.step_->second;
+        }
+#if defined(__GNUC__) && !defined(__clang__)
+#pragma GCC diagnostic pop
+#endif
     }
 
 private:
+    Step step_{std::nullopt};
     [[no_unique_address]] F f_{};
-    Step step_{};
 };
 
 }  // namespace mt

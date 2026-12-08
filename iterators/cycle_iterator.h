@@ -22,8 +22,8 @@ public:
     using reference = std::iter_reference_t<I>;
     using pointer = void;
 
-    cycle_iterator() = default;
-    cycle_iterator(I begin, I end, I current, std::size_t trip, std::size_t times)
+    constexpr cycle_iterator() = default;
+    constexpr cycle_iterator(I begin, I end, I current, std::size_t trip, std::size_t times)
         : begin_(begin),
           end_(end),
           current_(current),
@@ -31,9 +31,9 @@ public:
           times_(times)
     {}
 
-    [[nodiscard]] reference operator*() const { return *current_; }
+    [[nodiscard]] constexpr reference operator*() const { return *current_; }
 
-    cycle_iterator& operator++()
+    constexpr cycle_iterator& operator++()
     {
         if (times_ == 0 || trip_ >= times_) {
             return *this;
@@ -46,14 +46,14 @@ public:
         return *this;
     }
 
-    cycle_iterator operator++(int)
+    constexpr cycle_iterator operator++(int)
     {
         cycle_iterator tmp = *this;
         ++*this;
         return tmp;
     }
 
-    friend bool operator==(const cycle_iterator& a, const cycle_iterator& b)
+    friend constexpr bool operator==(const cycle_iterator& a, const cycle_iterator& b)
     {
         return a.trip_ == b.trip_ && a.current_ == b.current_;
     }
@@ -73,10 +73,14 @@ class cycle_range {
     std::size_t times_ = 0;
 
 public:
-    cycle_range() = default;
-    cycle_range(I first, I last, std::size_t times) : first_(first), last_(last), times_(times) {}
+    constexpr cycle_range() = default;
+    constexpr cycle_range(I first, I last, std::size_t times)
+        : first_(first),
+          last_(last),
+          times_(times)
+    {}
 
-    [[nodiscard]] cycle_iterator<I> begin() const
+    [[nodiscard]] constexpr cycle_iterator<I> begin() const
     {
         if (times_ == 0 || first_ == last_) {
             return end();
@@ -84,17 +88,22 @@ public:
         return {first_, last_, first_, 0, times_};
     }
 
-    [[nodiscard]] cycle_iterator<I> end() const { return {first_, last_, first_, times_, times_}; }
+    [[nodiscard]] constexpr cycle_iterator<I> end() const
+    {
+        return {first_, last_, first_, times_, times_};
+    }
+
+    [[nodiscard]] constexpr bool empty() const { return times_ == 0 || first_ == last_; }
 };
 
 template <std::forward_iterator I>
-[[nodiscard]] cycle_range<I> cycle(I first, I last, std::size_t times)
+[[nodiscard]] constexpr cycle_range<I> cycle(I first, I last, std::size_t times)
 {
     return {first, last, times};
 }
 
 template <std::ranges::forward_range R>
-[[nodiscard]] auto cycle(R& range, std::size_t times)
+[[nodiscard]] constexpr auto cycle(R& range, std::size_t times)
 {
     return cycle(std::ranges::begin(range), std::ranges::end(range), times);
 }

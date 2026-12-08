@@ -31,17 +31,17 @@ public:
     using reference = std::iter_reference_t<Inner>;
     using pointer = void;
 
-    flatten_iterator() = default;
-    flatten_iterator(Outer current, Outer last)
+    constexpr flatten_iterator() = default;
+    constexpr flatten_iterator(Outer current, Outer last)
         : outer_(std::move(current)),
           outer_last_(std::move(last))
     {
         skip_empty();
     }
 
-    [[nodiscard]] reference operator*() const { return *inner_; }
+    [[nodiscard]] constexpr reference operator*() const { return *inner_; }
 
-    flatten_iterator& operator++()
+    constexpr flatten_iterator& operator++()
     {
         if (outer_ == outer_last_) {
             return *this;
@@ -54,23 +54,28 @@ public:
         return *this;
     }
 
-    flatten_iterator operator++(int)
+    constexpr flatten_iterator operator++(int)
     {
         flatten_iterator tmp = *this;
         ++*this;
         return tmp;
     }
 
-    friend bool operator==(const flatten_iterator& a, const flatten_iterator& b)
+    friend constexpr bool operator==(const flatten_iterator& a, const flatten_iterator& b)
     {
         return a.outer_ == b.outer_ && (a.outer_ == a.outer_last_ || a.inner_ == b.inner_);
     }
 
 private:
-    void bind_inner()
+    struct empty_owned {
+        constexpr void reset() noexcept {}
+    };
+
+    static constexpr bool lvalue_outer = std::is_lvalue_reference_v<std::iter_reference_t<Outer>>;
+
+    constexpr void bind_inner()
     {
-        if constexpr (std::is_lvalue_reference_v<std::iter_reference_t<Outer>>) {
-            owned_.reset();
+        if constexpr (lvalue_outer) {
             inner_ = std::ranges::begin(*outer_);
             inner_last_ = std::ranges::end(*outer_);
         } else {
@@ -80,7 +85,7 @@ private:
         }
     }
 
-    void skip_empty()
+    constexpr void skip_empty()
     {
         while (outer_ != outer_last_) {
             bind_inner();
@@ -98,7 +103,8 @@ private:
     Outer outer_last_{};
     Inner inner_{};
     std::ranges::sentinel_t<InnerRange> inner_last_{};
-    std::shared_ptr<InnerRange> owned_{};
+    [[no_unique_address]] std::conditional_t<lvalue_outer, empty_owned, std::shared_ptr<InnerRange>>
+        owned_{};
 };
 
 template <std::forward_iterator Outer>
@@ -107,21 +113,24 @@ class flatten_range {
     Outer last_{};
 
 public:
-    flatten_range() = default;
-    flatten_range(Outer first, Outer last) : first_(std::move(first)), last_(std::move(last)) {}
+    constexpr flatten_range() = default;
+    constexpr flatten_range(Outer first, Outer last)
+        : first_(std::move(first)),
+          last_(std::move(last))
+    {}
 
-    [[nodiscard]] flatten_iterator<Outer> begin() const { return {first_, last_}; }
-    [[nodiscard]] flatten_iterator<Outer> end() const { return {last_, last_}; }
+    [[nodiscard]] constexpr flatten_iterator<Outer> begin() const { return {first_, last_}; }
+    [[nodiscard]] constexpr flatten_iterator<Outer> end() const { return {last_, last_}; }
 };
 
 template <std::forward_iterator Outer>
-[[nodiscard]] flatten_range<Outer> flattened(Outer first, Outer last)
+[[nodiscard]] constexpr flatten_range<Outer> flattened(Outer first, Outer last)
 {
     return {std::move(first), std::move(last)};
 }
 
 template <std::ranges::forward_range R>
-[[nodiscard]] auto flattened(R& range)
+[[nodiscard]] constexpr auto flattened(R& range)
 {
     return flattened(std::ranges::begin(range), std::ranges::end(range));
 }

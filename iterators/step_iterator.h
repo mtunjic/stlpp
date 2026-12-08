@@ -27,76 +27,76 @@ public:
     using reference = std::iter_reference_t<I>;
     using pointer = I;
 
-    step_iterator() = default;
-    step_iterator(I origin, I limit, difference_type index, difference_type step)
+    constexpr step_iterator() = default;
+    constexpr step_iterator(I origin, I limit, difference_type index, difference_type step)
         : origin_(origin),
           limit_(limit),
           index_(index),
           step_(step)
     {}
 
-    [[nodiscard]] reference operator*() const { return *(origin_ + index_ * step_); }
-    [[nodiscard]] pointer operator->() const { return base(); }
+    [[nodiscard]] constexpr reference operator*() const { return *(origin_ + index_ * step_); }
+    [[nodiscard]] constexpr pointer operator->() const { return base(); }
 
-    step_iterator& operator++()
+    constexpr step_iterator& operator++()
     {
         ++index_;
         return *this;
     }
 
-    step_iterator operator++(int)
+    constexpr step_iterator operator++(int)
     {
         step_iterator tmp = *this;
         ++*this;
         return tmp;
     }
 
-    step_iterator& operator--()
+    constexpr step_iterator& operator--()
     {
         --index_;
         return *this;
     }
 
-    step_iterator operator--(int)
+    constexpr step_iterator operator--(int)
     {
         step_iterator tmp = *this;
         --*this;
         return tmp;
     }
 
-    step_iterator& operator+=(difference_type n)
+    constexpr step_iterator& operator+=(difference_type n)
     {
         index_ += n;
         return *this;
     }
 
-    step_iterator& operator-=(difference_type n) { return *this += -n; }
+    constexpr step_iterator& operator-=(difference_type n) { return *this += -n; }
 
-    [[nodiscard]] reference operator[](difference_type n) const { return *(*this + n); }
+    [[nodiscard]] constexpr reference operator[](difference_type n) const { return *(*this + n); }
 
-    friend step_iterator operator+(step_iterator i, difference_type n) { return i += n; }
-    friend step_iterator operator+(difference_type n, step_iterator i) { return i += n; }
-    friend step_iterator operator-(step_iterator i, difference_type n) { return i += -n; }
+    friend constexpr step_iterator operator+(step_iterator i, difference_type n) { return i += n; }
+    friend constexpr step_iterator operator+(difference_type n, step_iterator i) { return i += n; }
+    friend constexpr step_iterator operator-(step_iterator i, difference_type n) { return i += -n; }
 
-    friend difference_type operator-(step_iterator a, step_iterator b)
+    friend constexpr difference_type operator-(step_iterator a, step_iterator b)
     {
         return a.index_ - b.index_;
     }
 
-    friend bool operator==(step_iterator a, step_iterator b)
+    friend constexpr bool operator==(step_iterator a, step_iterator b)
     {
         return a.origin_ == b.origin_ && a.index_ == b.index_;
     }
 
-    friend bool operator<(step_iterator a, step_iterator b)
+    friend constexpr bool operator<(step_iterator a, step_iterator b)
     {
         return a.origin_ == b.origin_ ? a.index_ < b.index_ : a.origin_ < b.origin_;
     }
-    friend bool operator>(step_iterator a, step_iterator b) { return b < a; }
-    friend bool operator<=(step_iterator a, step_iterator b) { return !(b < a); }
-    friend bool operator>=(step_iterator a, step_iterator b) { return !(a < b); }
+    friend constexpr bool operator>(step_iterator a, step_iterator b) { return b < a; }
+    friend constexpr bool operator<=(step_iterator a, step_iterator b) { return !(b < a); }
+    friend constexpr bool operator>=(step_iterator a, step_iterator b) { return !(a < b); }
 
-    [[nodiscard]] I base() const
+    [[nodiscard]] constexpr I base() const
     {
         const difference_type span = limit_ - origin_;
         if (span <= 0 || step_ <= 0) {
@@ -111,7 +111,7 @@ public:
         }
         return origin_ + index_ * step_;
     }
-    [[nodiscard]] difference_type step() const { return step_; }
+    [[nodiscard]] constexpr difference_type step() const noexcept { return step_; }
 
 private:
     I origin_{};
@@ -127,35 +127,42 @@ class step_range {
     std::iter_difference_t<I> step_{1};
 
 public:
-    step_range() = default;
-    step_range(I first, I last, std::iter_difference_t<I> step)
+    using difference_type = std::iter_difference_t<I>;
+
+    constexpr step_range() = default;
+    constexpr step_range(I first, I last, difference_type step)
         : first_(first),
           last_(last),
           step_(step)
     {}
 
-    [[nodiscard]] step_iterator<I> begin() const { return {first_, last_, 0, step_}; }
+    [[nodiscard]] constexpr step_iterator<I> begin() const { return {first_, last_, 0, step_}; }
 
-    [[nodiscard]] step_iterator<I> end() const
+    [[nodiscard]] constexpr step_iterator<I> end() const
     {
-        using D = std::iter_difference_t<I>;
-        const D n = last_ - first_;
-        if (n <= 0 || step_ <= 0) {
-            return {first_, last_, 0, step_};
-        }
-        const D count = n / step_ + (n % step_ != 0);
-        return {first_, last_, count, step_};
+        return {first_, last_, size(), step_};
     }
+
+    [[nodiscard]] constexpr difference_type size() const
+    {
+        const difference_type n = last_ - first_;
+        if (n <= 0 || step_ <= 0) {
+            return 0;
+        }
+        return n / step_ + (n % step_ != 0);
+    }
+
+    [[nodiscard]] constexpr bool empty() const { return size() == 0; }
 };
 
 template <std::random_access_iterator I>
-[[nodiscard]] step_range<I> step(I first, I last, std::iter_difference_t<I> stride)
+[[nodiscard]] constexpr step_range<I> step(I first, I last, std::iter_difference_t<I> stride)
 {
     return {first, last, stride};
 }
 
 template <std::ranges::random_access_range R>
-[[nodiscard]] auto step(R& range, std::ranges::range_difference_t<R> stride)
+[[nodiscard]] constexpr auto step(R& range, std::ranges::range_difference_t<R> stride)
 {
     return step(std::ranges::begin(range), std::ranges::end(range), stride);
 }

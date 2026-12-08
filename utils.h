@@ -89,19 +89,19 @@ void print(std::priority_queue<T, Container, Comp> pq, std::ostream& out = std::
 ///   work();
 ///   double ns = t.stop();
 class stopwatch {
-    using clock = std::chrono::high_resolution_clock;
+    using clock = std::chrono::steady_clock;
     clock::time_point t0_{clock::now()};
 
 public:
-    void start() { t0_ = clock::now(); }
+    void start() noexcept { t0_ = clock::now(); }
 
-    [[nodiscard]] double elapsed_ns() const
+    [[nodiscard]] double elapsed_ns() const noexcept
     {
         return static_cast<double>(
             std::chrono::duration_cast<std::chrono::nanoseconds>(clock::now() - t0_).count());
     }
 
-    double stop() { return elapsed_ns(); }
+    double stop() const noexcept { return elapsed_ns(); }
 };
 
 using timer = stopwatch;
@@ -160,7 +160,7 @@ template <std::ranges::input_range R>
 }
 
 template <std::size_t N, std::ranges::input_range R>
-[[nodiscard]] auto to_array(R&& range)
+[[nodiscard]] constexpr auto to_array(R&& range)
 {
     std::array<std::remove_cvref_t<std::ranges::range_value_t<R>>, N> out{};
     std::size_t i = 0;
@@ -178,11 +178,11 @@ template <std::size_t N, std::ranges::input_range R>
 /// Example:
 ///   mt::digit_sum(123);          // 6
 ///   mt::digit_sum("a1b2");       // 3
-[[nodiscard]] inline int digit_sum(std::string_view s)
+[[nodiscard]] constexpr int digit_sum(std::string_view s) noexcept
 {
     int total = 0;
     for (char c : s) {
-        if (std::isdigit(static_cast<unsigned char>(c)) != 0) {
+        if (c >= '0' && c <= '9') {
             total += c - '0';
         }
     }
@@ -190,7 +190,7 @@ template <std::size_t N, std::ranges::input_range R>
 }
 
 template <std::integral T>
-[[nodiscard]] int digit_sum(T n)
+[[nodiscard]] constexpr int digit_sum(T n) noexcept
 {
     using U = std::make_unsigned_t<T>;
     U u = 0;

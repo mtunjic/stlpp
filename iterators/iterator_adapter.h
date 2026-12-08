@@ -32,43 +32,46 @@ public:
 
     B basis{};
 
-    iterator() = default;
-    explicit iterator(state_type x) : basis{std::move(x)} {}
-    explicit iterator(B b) : basis{std::move(b)} {}
+    constexpr iterator() = default;
+    explicit constexpr iterator(state_type x) : basis{std::move(x)} {}
+    explicit constexpr iterator(B b) : basis{std::move(b)} {}
 
-    [[nodiscard]] state_type state() const { return basis.state(); }
+    [[nodiscard]] constexpr state_type state() const { return basis.state(); }
 
-    [[nodiscard]] reference operator*() const { return basis.deref(); }
+    [[nodiscard]] constexpr reference operator*() const { return basis.deref(); }
 
-    pointer operator->() const
+    constexpr pointer operator->() const
         requires std::is_lvalue_reference_v<reference>
     {
         return std::addressof(basis.deref());
     }
 
-    iterator& operator++()
+    constexpr iterator& operator++()
     {
         basis.increment();
         return *this;
     }
 
-    iterator operator++(int)
+    constexpr iterator operator++(int)
     {
         iterator tmp = *this;
         ++*this;
         return tmp;
     }
 
-    friend bool operator==(const iterator& x, const iterator& y) { return x.state() == y.state(); }
+    friend constexpr bool operator==(const iterator& x, const iterator& y)
+    {
+        return x.state() == y.state();
+    }
 
-    iterator& operator--()
+    constexpr iterator& operator--()
         requires BidirectionalIteratorBasis<B>
     {
         basis.decrement();
         return *this;
     }
 
-    iterator operator--(int)
+    constexpr iterator operator--(int)
         requires BidirectionalIteratorBasis<B>
     {
         iterator tmp = *this;
@@ -76,68 +79,68 @@ public:
         return tmp;
     }
 
-    iterator& operator+=(difference_type n)
+    constexpr iterator& operator+=(difference_type n)
         requires RandomAccessIteratorBasis<B>
     {
         basis.offset(n);
         return *this;
     }
 
-    iterator& operator-=(difference_type n)
+    constexpr iterator& operator-=(difference_type n)
         requires RandomAccessIteratorBasis<B>
     {
         return *this += -n;
     }
 
-    [[nodiscard]] reference operator[](difference_type n) const
+    [[nodiscard]] constexpr reference operator[](difference_type n) const
         requires RandomAccessIteratorBasis<B>
     {
         return *(*this + n);
     }
 
-    friend difference_type operator-(const iterator& x, const iterator& y)
+    friend constexpr difference_type operator-(const iterator& x, const iterator& y)
         requires RandomAccessIteratorBasis<B>
     {
         return x.basis.difference(y.basis);
     }
 
-    friend iterator operator+(iterator x, difference_type n)
+    friend constexpr iterator operator+(iterator x, difference_type n)
         requires RandomAccessIteratorBasis<B>
     {
         return x += n;
     }
 
-    friend iterator operator+(difference_type n, iterator x)
+    friend constexpr iterator operator+(difference_type n, iterator x)
         requires RandomAccessIteratorBasis<B>
     {
         return x += n;
     }
 
-    friend iterator operator-(iterator x, difference_type n)
+    friend constexpr iterator operator-(iterator x, difference_type n)
         requires RandomAccessIteratorBasis<B>
     {
         return x += -n;
     }
 
-    friend bool operator<(const iterator& x, const iterator& y)
+    friend constexpr bool operator<(const iterator& x, const iterator& y)
         requires RandomAccessIteratorBasis<B>
     {
         return (x - y) < 0;
     }
 
-    friend bool operator>(const iterator& x, const iterator& y)
+    friend constexpr bool operator>(const iterator& x, const iterator& y)
         requires RandomAccessIteratorBasis<B>
     {
         return y < x;
     }
 
-    friend bool operator<=(const iterator& x, const iterator& y)
+    friend constexpr bool operator<=(const iterator& x, const iterator& y)
         requires RandomAccessIteratorBasis<B>
     {
         return !(y < x);
     }
 
-    friend bool operator>=(const iterator& x, const iterator& y)
+    friend constexpr bool operator>=(const iterator& x, const iterator& y)
         requires RandomAccessIteratorBasis<B>
     {
         return !(x < y);

@@ -22,30 +22,30 @@ public:
     using reference = value_type;
     using pointer = void;
 
-    transform_iterator() = default;
-    transform_iterator(I base, F f) : base_(std::move(base)), f_(std::move(f)) {}
+    constexpr transform_iterator() = default;
+    constexpr transform_iterator(I base, F f) : base_(std::move(base)), f_(std::move(f)) {}
 
-    [[nodiscard]] reference operator*() const { return std::invoke(f_, *base_); }
+    [[nodiscard]] constexpr reference operator*() const { return std::invoke(f_, *base_); }
 
-    transform_iterator& operator++()
+    constexpr transform_iterator& operator++()
     {
         ++base_;
         return *this;
     }
 
-    transform_iterator operator++(int)
+    constexpr transform_iterator operator++(int)
     {
         transform_iterator tmp = *this;
         ++*this;
         return tmp;
     }
 
-    friend bool operator==(const transform_iterator& a, const transform_iterator& b)
+    friend constexpr bool operator==(const transform_iterator& a, const transform_iterator& b)
     {
         return a.base_ == b.base_;
     }
 
-    [[nodiscard]] I base() const { return base_; }
+    [[nodiscard]] constexpr I base() const { return base_; }
 
 private:
     I base_{};
@@ -56,28 +56,28 @@ template <std::input_iterator I, typename F>
 class transform_range {
     I first_{};
     I last_{};
-    F f_{};
+    [[no_unique_address]] F f_{};
 
 public:
-    transform_range() = default;
-    transform_range(I first, I last, F f)
+    constexpr transform_range() = default;
+    constexpr transform_range(I first, I last, F f)
         : first_(std::move(first)),
           last_(std::move(last)),
           f_(std::move(f))
     {}
 
-    [[nodiscard]] transform_iterator<I, F> begin() const { return {first_, f_}; }
-    [[nodiscard]] transform_iterator<I, F> end() const { return {last_, f_}; }
+    [[nodiscard]] constexpr transform_iterator<I, F> begin() const { return {first_, f_}; }
+    [[nodiscard]] constexpr transform_iterator<I, F> end() const { return {last_, f_}; }
 };
 
 template <std::input_iterator I, typename F>
-[[nodiscard]] transform_range<I, F> transform(I first, I last, F f)
+[[nodiscard]] constexpr transform_range<I, F> transform(I first, I last, F f)
 {
     return {std::move(first), std::move(last), std::move(f)};
 }
 
 template <std::ranges::input_range R, typename F>
-[[nodiscard]] auto transform(R& range, F f)
+[[nodiscard]] constexpr auto transform(R& range, F f)
 {
     return transform(std::ranges::begin(range), std::ranges::end(range), std::move(f));
 }

@@ -26,20 +26,22 @@ public:
     struct proxy {
         std::size_t* n = nullptr;
         template <typename T>
-        const proxy& operator=(T&&) const
+        const proxy& operator=(T&&) const noexcept
         {
-            ++*n;
+            if (n != nullptr) {
+                ++*n;
+            }
             return *this;
         }
     };
 
     counting_output_iterator() : n_(std::make_shared<std::size_t>(0)) {}
 
-    [[nodiscard]] proxy operator*() const { return {n_.get()}; }
-    counting_output_iterator& operator++() { return *this; }
-    counting_output_iterator operator++(int) { return *this; }
+    [[nodiscard]] proxy operator*() const noexcept { return {n_.get()}; }
+    counting_output_iterator& operator++() noexcept { return *this; }
+    counting_output_iterator operator++(int) noexcept { return *this; }
 
-    [[nodiscard]] std::size_t count() const { return *n_; }
+    [[nodiscard]] std::size_t count() const noexcept { return n_ ? *n_ : 0; }
 
 private:
     std::shared_ptr<std::size_t> n_;

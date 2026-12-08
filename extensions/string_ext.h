@@ -15,6 +15,7 @@
 #include <limits>
 #include <locale>
 #include <memory>
+#include <random>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -25,22 +26,22 @@
 
 namespace mt {
 
-inline int ascii_tolower(unsigned char c)
+[[nodiscard]] constexpr int ascii_tolower(unsigned char c) noexcept
 {
-    return std::tolower(c);
+    return (c >= 'A' && c <= 'Z') ? static_cast<int>(c + ('a' - 'A')) : static_cast<int>(c);
 }
 
-inline int ascii_toupper(unsigned char c)
+[[nodiscard]] constexpr int ascii_toupper(unsigned char c) noexcept
 {
-    return std::toupper(c);
+    return (c >= 'a' && c <= 'z') ? static_cast<int>(c - ('a' - 'A')) : static_cast<int>(c);
 }
 
-[[nodiscard]] inline bool is_ascii_space(char c)
+[[nodiscard]] constexpr bool is_ascii_space(char c) noexcept
 {
-    return std::isspace(static_cast<unsigned char>(c)) != 0;
+    return c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\v' || c == '\f';
 }
 
-inline bool is_space(char c)
+[[nodiscard]] constexpr bool is_space(char c) noexcept
 {
     return is_ascii_space(c);
 }
@@ -49,13 +50,19 @@ inline bool is_space(char c)
 ///
 /// Example:
 ///   mt::trim_right_if(s, mt::is_any_of(";,.'"));
-[[nodiscard]] inline auto is_any_of(std::string set)
+[[nodiscard]] constexpr auto is_any_of(std::string set)
 {
-    return [set = std::move(set)](char c) { return set.find(c) != std::string::npos; };
+    return [set = std::move(set)](char c) noexcept {
+#if defined(__cpp_lib_string_contains) && __cpp_lib_string_contains >= 202011L
+        return set.contains(c);
+#else
+        return set.find(c) != std::string::npos;
+#endif
+    };
 }
 
 template <Character Char, typename P>
-std::basic_string<Char>& trim_left_if(std::basic_string<Char>& s, P pred)
+constexpr std::basic_string<Char>& trim_left_if(std::basic_string<Char>& s, P pred)
 {
     auto first = std::find_if_not(s.begin(), s.end(), std::move(pred));
     s.erase(s.begin(), first);
@@ -63,7 +70,7 @@ std::basic_string<Char>& trim_left_if(std::basic_string<Char>& s, P pred)
 }
 
 template <Character Char, typename P>
-std::basic_string<Char>& trim_right_if(std::basic_string<Char>& s, P pred)
+constexpr std::basic_string<Char>& trim_right_if(std::basic_string<Char>& s, P pred)
 {
     while (!s.empty() && std::invoke(pred, s.back())) {
         s.pop_back();
@@ -72,19 +79,19 @@ std::basic_string<Char>& trim_right_if(std::basic_string<Char>& s, P pred)
 }
 
 template <Character Char>
-std::basic_string<Char>& trim_left_if(std::basic_string<Char>& s, Char ch)
+constexpr std::basic_string<Char>& trim_left_if(std::basic_string<Char>& s, Char ch)
 {
-    return trim_left_if(s, [ch](Char c) { return c == ch; });
+    return trim_left_if(s, [ch](Char c) noexcept { return c == ch; });
 }
 
 template <Character Char>
-std::basic_string<Char>& trim_right_if(std::basic_string<Char>& s, Char ch)
+constexpr std::basic_string<Char>& trim_right_if(std::basic_string<Char>& s, Char ch)
 {
-    return trim_right_if(s, [ch](Char c) { return c == ch; });
+    return trim_right_if(s, [ch](Char c) noexcept { return c == ch; });
 }
 
 template <Character Char>
-std::basic_string<Char>& trim_left(std::basic_string<Char>& s)
+constexpr std::basic_string<Char>& trim_left(std::basic_string<Char>& s)
 {
     if constexpr (std::same_as<Char, char>) {
         return trim_left_if(s, is_ascii_space);
@@ -94,7 +101,7 @@ std::basic_string<Char>& trim_left(std::basic_string<Char>& s)
 }
 
 template <Character Char>
-std::basic_string<Char>& trim_right(std::basic_string<Char>& s)
+constexpr std::basic_string<Char>& trim_right(std::basic_string<Char>& s)
 {
     if constexpr (std::same_as<Char, char>) {
         return trim_right_if(s, is_ascii_space);
@@ -109,26 +116,26 @@ std::basic_string<Char>& trim_right(std::basic_string<Char>& s)
 ///   std::string s{"  hi  "};
 ///   mt::trim(s);  // "hi"
 template <Character Char>
-std::basic_string<Char>& trim(std::basic_string<Char>& s)
+constexpr std::basic_string<Char>& trim(std::basic_string<Char>& s)
 {
     trim_right(s);
     return trim_left(s);
 }
 
 template <Character Char>
-[[nodiscard]] std::basic_string<Char> strip_copy(std::basic_string<Char> s)
+[[nodiscard]] constexpr std::basic_string<Char> strip_copy(std::basic_string<Char> s)
 {
     trim(s);
     return s;
 }
 
 template <Character Char>
-std::basic_string<Char>& strip(std::basic_string<Char>& s)
+constexpr std::basic_string<Char>& strip(std::basic_string<Char>& s)
 {
     return trim(s);
 }
 
-inline std::string& to_lower(std::string& s)
+constexpr std::string& to_lower(std::string& s) noexcept
 {
     for (char& c : s) {
         c = static_cast<char>(ascii_tolower(static_cast<unsigned char>(c)));
@@ -136,7 +143,7 @@ inline std::string& to_lower(std::string& s)
     return s;
 }
 
-inline std::string& to_upper(std::string& s)
+constexpr std::string& to_upper(std::string& s) noexcept
 {
     for (char& c : s) {
         c = static_cast<char>(ascii_toupper(static_cast<unsigned char>(c)));
@@ -144,25 +151,25 @@ inline std::string& to_upper(std::string& s)
     return s;
 }
 
-[[nodiscard]] inline std::string to_lower(std::string_view s)
+[[nodiscard]] constexpr std::string to_lower(std::string_view s)
 {
     std::string out{s};
     to_lower(out);
     return out;
 }
 
-[[nodiscard]] inline std::string to_upper(std::string_view s)
+[[nodiscard]] constexpr std::string to_upper(std::string_view s)
 {
     std::string out{s};
     to_upper(out);
     return out;
 }
 
-[[nodiscard]] inline std::string to_lower_copy(std::string_view s)
+[[nodiscard]] constexpr std::string to_lower_copy(std::string_view s)
 {
     return to_lower(s);
 }
-[[nodiscard]] inline std::string to_upper_copy(std::string_view s)
+[[nodiscard]] constexpr std::string to_upper_copy(std::string_view s)
 {
     return to_upper(s);
 }
@@ -171,7 +178,7 @@ inline std::string& to_upper(std::string& s)
 ///
 /// Example:
 ///   mt::to_title(std::string{"hello world"});  // "Hello World"
-inline std::string& to_title(std::string& s)
+constexpr std::string& to_title(std::string& s) noexcept
 {
     bool new_word = true;
     for (char& c : s) {
@@ -185,14 +192,14 @@ inline std::string& to_title(std::string& s)
     return s;
 }
 
-[[nodiscard]] inline std::string to_title(std::string_view s)
+[[nodiscard]] constexpr std::string to_title(std::string_view s)
 {
     std::string out{s};
     to_title(out);
     return out;
 }
 
-inline std::string& capitalize(std::string& s)
+constexpr std::string& capitalize(std::string& s) noexcept
 {
     if (!s.empty()) {
         s.front() = static_cast<char>(ascii_toupper(static_cast<unsigned char>(s.front())));
@@ -200,19 +207,19 @@ inline std::string& capitalize(std::string& s)
     return s;
 }
 
-[[nodiscard]] inline std::string capitalize(std::string_view s)
+[[nodiscard]] constexpr std::string capitalize(std::string_view s)
 {
     std::string out{s};
     capitalize(out);
     return out;
 }
 
-[[nodiscard]] inline std::size_t count(std::string_view s, char ch)
+[[nodiscard]] constexpr std::size_t count(std::string_view s, char ch) noexcept
 {
     return static_cast<std::size_t>(std::count(s.begin(), s.end(), ch));
 }
 
-[[nodiscard]] inline std::string repeat(std::string_view s, std::size_t n)
+[[nodiscard]] constexpr std::string repeat(std::string_view s, std::size_t n)
 {
     if (n != 0 && s.size() > std::numeric_limits<std::size_t>::max() / n) {
         throw std::length_error("repeat overflow");
@@ -225,18 +232,18 @@ inline std::string& capitalize(std::string& s)
     return out;
 }
 
-[[nodiscard]] inline std::string repeat_char(char c, std::size_t n)
+[[nodiscard]] constexpr std::string repeat_char(char c, std::size_t n)
 {
     return std::string(n, c);
 }
 
-inline std::string& reverse(std::string& s)
+constexpr std::string& reverse(std::string& s) noexcept
 {
     std::reverse(s.begin(), s.end());
     return s;
 }
 
-[[nodiscard]] inline std::string reverse_copy(std::string_view s)
+[[nodiscard]] constexpr std::string reverse_copy(std::string_view s)
 {
     std::string out{s};
     reverse(out);
@@ -246,16 +253,46 @@ inline std::string& reverse(std::string& s)
 template <typename T>
 [[nodiscard]] T from_string(std::string_view s)
 {
-    T value{};
-    std::istringstream in{std::string{s}};
-    if (!(in >> value)) {
-        throw std::invalid_argument("from_string");
+    using Base = std::remove_cv_t<T>;
+    constexpr bool is_numeric_int =
+        std::integral<Base> && !std::same_as<Base, bool> && !Character<Base> &&
+        !std::same_as<Base, signed char> && !std::same_as<Base, unsigned char>;
+    if constexpr (is_numeric_int || std::floating_point<Base>) {
+        const char* first = s.data();
+        const char* last = first + s.size();
+        while (first < last && is_ascii_space(*first)) {
+            ++first;
+        }
+        while (last > first && is_ascii_space(*(last - 1))) {
+            --last;
+        }
+        if (first == last) {
+            throw std::invalid_argument("from_string");
+        }
+        if (*first == '+') {
+            ++first;
+            if (first == last || *first == '+' || *first == '-') {
+                throw std::invalid_argument("from_string");
+            }
+        }
+        Base value{};
+        const auto [ptr, ec] = std::from_chars(first, last, value);
+        if (ec != std::errc{} || ptr != last) {
+            throw std::invalid_argument("from_string");
+        }
+        return value;
+    } else {
+        T value{};
+        std::istringstream in{std::string{s}};
+        if (!(in >> value)) {
+            throw std::invalid_argument("from_string");
+        }
+        in >> std::ws;
+        if (!in.eof()) {
+            throw std::invalid_argument("from_string");
+        }
+        return value;
     }
-    in >> std::ws;
-    if (!in.eof()) {
-        throw std::invalid_argument("from_string");
-    }
-    return value;
 }
 
 template <typename T>
@@ -267,6 +304,15 @@ template <typename T>
 template <typename T>
 [[nodiscard]] std::string to_string(const T& value)
 {
+    using Base = std::remove_cv_t<T>;
+    if constexpr (std::integral<Base> && !std::same_as<Base, bool> && !Character<Base> &&
+                  !std::same_as<Base, signed char> && !std::same_as<Base, unsigned char>) {
+        char buf[64];
+        const auto [ptr, ec] = std::to_chars(buf, buf + sizeof(buf), value);
+        if (ec == std::errc{}) {
+            return std::string(buf, ptr);
+        }
+    }
     std::ostringstream out;
     out << value;
     return out.str();
@@ -285,24 +331,25 @@ template <typename T>
     return from_string<double>(s);
 }
 
-inline std::string& remove_if(std::string& s, auto pred)
+constexpr std::string& remove_if(std::string& s, auto pred)
 {
-    s.erase(std::remove_if(s.begin(), s.end(), std::move(pred)), s.end());
+    std::erase_if(s, std::move(pred));
     return s;
 }
 
-inline std::string& remove_if_not(std::string& s, auto pred)
+constexpr std::string& remove_if_not(std::string& s, auto pred)
 {
     return remove_if(s, [&](char c) { return !std::invoke(pred, c); });
 }
 
-inline std::string& remove(std::string& s, char ch)
+constexpr std::string& remove(std::string& s, char ch)
 {
-    return remove_if(s, [ch](char c) { return c == ch; });
+    std::erase(s, ch);
+    return s;
 }
 
 template <typename P>
-[[nodiscard]] std::string remove_copy_if_not(std::string_view s, P pred)
+[[nodiscard]] constexpr std::string remove_copy_if_not(std::string_view s, P pred)
 {
     std::string out;
     out.reserve(s.size());
@@ -314,19 +361,23 @@ template <typename P>
     return out;
 }
 
-[[nodiscard]] inline bool has_prefix(std::string_view s, std::string_view prefix)
+[[nodiscard]] constexpr bool has_prefix(std::string_view s, std::string_view prefix) noexcept
 {
     return starts_with(s, prefix);
 }
 
-[[nodiscard]] inline bool has_suffix(std::string_view s, std::string_view suffix)
+[[nodiscard]] constexpr bool has_suffix(std::string_view s, std::string_view suffix) noexcept
 {
     return ends_with(s, suffix);
 }
 
-[[nodiscard]] inline bool has_char(std::string_view s, char ch)
+[[nodiscard]] constexpr bool has_char(std::string_view s, char ch) noexcept
 {
+#if defined(__cpp_lib_string_contains) && __cpp_lib_string_contains >= 202011L
+    return s.contains(ch);
+#else
     return s.find(ch) != std::string_view::npos;
+#endif
 }
 
 [[nodiscard]] inline bool is_digit(std::string_view s)
@@ -343,12 +394,12 @@ template <typename P>
     });
 }
 
-[[nodiscard]] inline bool is_palindrome(std::string_view s)
+[[nodiscard]] constexpr bool is_palindrome(std::string_view s) noexcept
 {
     return std::equal(s.begin(), s.begin() + static_cast<std::ptrdiff_t>(s.size() / 2), s.rbegin());
 }
 
-[[nodiscard]] inline bool eq_ignore_case(std::string_view a, std::string_view b)
+[[nodiscard]] constexpr bool eq_ignore_case(std::string_view a, std::string_view b) noexcept
 {
     if (a.size() != b.size()) {
         return false;
@@ -364,7 +415,7 @@ template <typename P>
 
 /// Compare after applying `proj` to each character. Negative / zero / positive.
 template <typename F>
-[[nodiscard]] int compare_by(std::string_view a, std::string_view b, F proj)
+[[nodiscard]] constexpr int compare_by(std::string_view a, std::string_view b, F proj)
 {
     const std::size_t n = std::min(a.size(), b.size());
     for (std::size_t i = 0; i < n; ++i) {
@@ -386,7 +437,7 @@ template <typename F>
     return 0;
 }
 
-[[nodiscard]] inline std::vector<char> to_chars(std::string_view s)
+[[nodiscard]] constexpr std::vector<char> to_chars(std::string_view s)
 {
     return {s.begin(), s.end()};
 }
@@ -399,9 +450,10 @@ template <typename F>
     if (n == 0) {
         return out;
     }
-    random(out.begin(), out.end(), 0, static_cast<int>(sizeof(alphabet) - 2), default_rng());
+    auto& rng = default_rng();
+    std::uniform_int_distribution<std::size_t> dist(0, sizeof(alphabet) - 2);
     for (char& c : out) {
-        c = alphabet[static_cast<unsigned char>(c)];
+        c = alphabet[dist(rng)];
     }
     return out;
 }
@@ -427,6 +479,7 @@ inline void setdelim(std::ios& stream, std::string_view extra)
 [[nodiscard]] inline std::string letters_copy(std::string_view s)
 {
     std::string out;
+    out.reserve(s.size());
     for (char c : s) {
         if (std::isalpha(static_cast<unsigned char>(c))) {
             out.push_back(c);
@@ -438,6 +491,7 @@ inline void setdelim(std::ios& stream, std::string_view extra)
 [[nodiscard]] inline std::string numbers_copy(std::string_view s)
 {
     std::string out;
+    out.reserve(s.size());
     for (char c : s) {
         if (std::isdigit(static_cast<unsigned char>(c))) {
             out.push_back(c);
@@ -449,6 +503,7 @@ inline void setdelim(std::ios& stream, std::string_view extra)
 [[nodiscard]] inline std::wstring letters_copy(std::wstring_view s)
 {
     std::wstring out;
+    out.reserve(s.size());
     for (wchar_t c : s) {
         if (std::iswalpha(static_cast<wint_t>(c))) {
             out.push_back(c);
@@ -460,6 +515,7 @@ inline void setdelim(std::ios& stream, std::string_view extra)
 [[nodiscard]] inline std::wstring numbers_copy(std::wstring_view s)
 {
     std::wstring out;
+    out.reserve(s.size());
     for (wchar_t c : s) {
         if (std::iswdigit(static_cast<wint_t>(c))) {
             out.push_back(c);
@@ -493,12 +549,16 @@ inline void setdelim(std::ios& stream, std::string_view extra)
 
 [[nodiscard]] inline std::size_t count_digits(std::string_view s)
 {
-    return numbers_copy(s).size();
+    return static_cast<std::size_t>(std::count_if(s.begin(), s.end(), [](char c) {
+        return std::isdigit(static_cast<unsigned char>(c)) != 0;
+    }));
 }
 
 [[nodiscard]] inline std::size_t count_letters(std::string_view s)
 {
-    return letters_copy(s).size();
+    return static_cast<std::size_t>(std::count_if(s.begin(), s.end(), [](char c) {
+        return std::isalpha(static_cast<unsigned char>(c)) != 0;
+    }));
 }
 
 /// Keep letters and digits, then lower-case.
@@ -520,9 +580,7 @@ inline std::string& sanitize(std::string& s)
 
 inline std::wstring& sanitize(std::wstring& s)
 {
-    s.erase(std::remove_if(s.begin(), s.end(),
-                           [](wchar_t c) { return std::iswalnum(static_cast<wint_t>(c)) == 0; }),
-            s.end());
+    std::erase_if(s, [](wchar_t c) { return std::iswalnum(static_cast<wint_t>(c)) == 0; });
     for (wchar_t& c : s) {
         c = static_cast<wchar_t>(std::towlower(static_cast<wint_t>(c)));
     }
@@ -534,7 +592,7 @@ inline std::wstring& sanitize(std::wstring& s)
 /// Example:
 ///   std::string s{"7"};
 ///   mt::left_pad(s, 3, '0');  // "007"
-inline std::string& left_pad(std::string& s, std::size_t width, char fill = ' ')
+constexpr std::string& left_pad(std::string& s, std::size_t width, char fill = ' ')
 {
     if (s.size() < width) {
         s.insert(s.begin(), width - s.size(), fill);
@@ -542,7 +600,7 @@ inline std::string& left_pad(std::string& s, std::size_t width, char fill = ' ')
     return s;
 }
 
-inline std::string& right_pad(std::string& s, std::size_t width, char fill = ' ')
+constexpr std::string& right_pad(std::string& s, std::size_t width, char fill = ' ')
 {
     if (s.size() < width) {
         s.append(width - s.size(), fill);
@@ -550,13 +608,14 @@ inline std::string& right_pad(std::string& s, std::size_t width, char fill = ' '
     return s;
 }
 
-inline std::string& center(std::string& s, std::size_t width, char fill = ' ')
+constexpr std::string& center(std::string& s, std::size_t width, char fill = ' ')
 {
     if (s.size() >= width) {
         return s;
     }
     const std::size_t add = width - s.size();
     const std::size_t left = add / 2;
+    s.reserve(width);
     s.insert(s.begin(), left, fill);
     s.append(add - left, fill);
     return s;
@@ -567,7 +626,7 @@ inline std::string& center(std::string& s, std::size_t width, char fill = ' ')
 /// Example:
 ///   std::string s{"hi!"};
 ///   mt::chop(s);  // "hi"
-inline std::string& chop(std::string& s)
+constexpr std::string& chop(std::string& s) noexcept
 {
     if (!s.empty()) {
         s.pop_back();
@@ -576,7 +635,7 @@ inline std::string& chop(std::string& s)
 }
 
 /// Remove a trailing `\n`, `\r`, or `\r\n` (Ruby `chomp`).
-inline std::string& chomp(std::string& s)
+constexpr std::string& chomp(std::string& s) noexcept
 {
     if (s.size() >= 2 && s.ends_with("\r\n")) {
         s.resize(s.size() - 2);
@@ -593,7 +652,7 @@ inline std::string& chomp(std::string& s)
 /// Example:
 ///   std::string s{"aa ba"};
 ///   mt::replace(s, "a", "x");  // "xa ba"
-inline std::string& replace(std::string& s, std::string_view from, std::string_view to)
+constexpr std::string& replace(std::string& s, std::string_view from, std::string_view to)
 {
     if (from.empty()) {
         return s;
@@ -604,52 +663,89 @@ inline std::string& replace(std::string& s, std::string_view from, std::string_v
     return s;
 }
 
-[[nodiscard]] inline std::string replace_copy(std::string s, std::string_view from,
-                                              std::string_view to)
+[[nodiscard]] constexpr std::string replace_copy(std::string s, std::string_view from,
+                                                 std::string_view to)
 {
     replace(s, from, to);
     return s;
 }
 
-/// Replace every occurrence of `from` with `to`. Empty `from` is a no-op.
+/// Replace every occurrence of `from` with `to` in linear O(N + M) time.
+/// Empty `from` is a no-op. Safe when `from` or `to` views into `s`.
 ///
 /// Example:
 ///   std::string s{"aa ba"};
 ///   mt::gsub(s, "a", "x");  // "xx bx"
-inline std::string& gsub(std::string& s, std::string_view from, std::string_view to)
+constexpr std::string& gsub(std::string& s, std::string_view from, std::string_view to)
 {
     if (from.empty()) {
         return s;
     }
-    // Views may refer into s and be invalidated by the first replacement.
-    const std::string needle(from);
-    const std::string replacement(to);
-    std::size_t p = 0;
-    while ((p = s.find(needle, p)) != std::string::npos) {
-        s.replace(p, needle.size(), replacement);
-        p += replacement.size();
+    std::size_t pos = s.find(from);
+    if (pos == std::string::npos) {
+        return s;
+    }
+    if !consteval {
+        if (from.size() == to.size()) {
+            const char* const sb = s.data();
+            const char* const se = sb + s.size();
+            constexpr std::less<const char*> lt{};
+            const auto overlaps = [&](std::string_view v) noexcept {
+                return !v.empty() && lt(v.data(), se) && lt(sb, v.data() + v.size());
+            };
+            if (!overlaps(from) && !overlaps(to)) {
+                do {
+                    std::copy(to.begin(), to.end(), s.begin() + static_cast<std::ptrdiff_t>(pos));
+                    pos = s.find(from, pos + from.size());
+                } while (pos != std::string::npos);
+                return s;
+            }
+        }
+    }
+    std::string out;
+    out.reserve(to.size() > from.size() ? s.size() + (to.size() - from.size()) : s.size());
+    std::size_t prev = 0;
+    do {
+        out.append(s, prev, pos - prev);
+        out.append(to);
+        prev = pos + from.size();
+        pos = s.find(from, prev);
+    } while (pos != std::string::npos);
+    out.append(s, prev, s.size() - prev);
+    if consteval {
+        s.assign(out.data(), out.size());
+    } else {
+        s = std::move(out);
     }
     return s;
 }
 
-[[nodiscard]] inline std::string gsub_copy(std::string s, std::string_view from,
-                                           std::string_view to)
+[[nodiscard]] constexpr std::string gsub_copy(std::string s, std::string_view from,
+                                              std::string_view to)
 {
     gsub(s, from, to);
     return s;
 }
 
-[[nodiscard]] inline bool contains(std::string_view s, std::string_view needle)
+[[nodiscard]] constexpr bool contains(std::string_view s, std::string_view needle) noexcept
 {
+#if defined(__cpp_lib_string_contains) && __cpp_lib_string_contains >= 202011L
+    return s.contains(needle);
+#else
     return s.find(needle) != std::string_view::npos;
+#endif
 }
 
-[[nodiscard]] inline bool contains(std::string_view s, char ch)
+[[nodiscard]] constexpr bool contains(std::string_view s, char ch) noexcept
 {
+#if defined(__cpp_lib_string_contains) && __cpp_lib_string_contains >= 202011L
+    return s.contains(ch);
+#else
     return s.find(ch) != std::string_view::npos;
+#endif
 }
 
-[[nodiscard]] inline bool contains_any(std::string_view s, std::string_view set)
+[[nodiscard]] constexpr bool contains_any(std::string_view s, std::string_view set) noexcept
 {
     return s.find_first_of(set) != std::string_view::npos;
 }
@@ -659,13 +755,13 @@ inline std::string& gsub(std::string& s, std::string_view from, std::string_view
 /// Example:
 ///   mt::pluralize("city");   // "cities"
 ///   mt::pluralize("box");    // "boxes"
-[[nodiscard]] inline std::string pluralize(std::string_view word)
+[[nodiscard]] constexpr std::string pluralize(std::string_view word)
 {
     std::string s{word};
     if (s.empty()) {
         return s;
     }
-    const auto lower_at = [](std::string_view w, std::size_t i) {
+    const auto lower_at = [](std::string_view w, std::size_t i) noexcept {
         return static_cast<char>(ascii_tolower(static_cast<unsigned char>(w[i])));
     };
     const char last = lower_at(s, s.size() - 1);
@@ -699,19 +795,24 @@ inline std::string& gsub(std::string& s, std::string_view from, std::string_view
 ///   std::string s{"secret"};
 ///   mt::crypt(s, "k");
 ///   mt::crypt(s, "k");  // "secret"
-inline std::string& crypt(std::string& s, std::string_view key)
+constexpr std::string& crypt(std::string& s, std::string_view key) noexcept
 {
-    if (key.empty()) {
+    const std::size_t klen = key.size();
+    if (klen == 0) {
         return s;
     }
-    for (std::size_t i = 0; i < s.size(); ++i) {
-        s[i] = static_cast<char>(static_cast<unsigned char>(s[i]) ^
-                                 static_cast<unsigned char>(key[i % key.size()]));
+    std::size_t ki = 0;
+    for (char& ch : s) {
+        ch = static_cast<char>(static_cast<unsigned char>(ch) ^
+                               static_cast<unsigned char>(key[ki]));
+        if (++ki == klen) {
+            ki = 0;
+        }
     }
     return s;
 }
 
-[[nodiscard]] inline std::string crypt_copy(std::string s, std::string_view key)
+[[nodiscard]] constexpr std::string crypt_copy(std::string s, std::string_view key)
 {
     crypt(s, key);
     return s;

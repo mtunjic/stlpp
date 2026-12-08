@@ -27,10 +27,10 @@ public:
     using reference = value_type;
     using pointer = void;
 
-    edge_iterator() = default;
-    edge_iterator(I current, I limit) : current_(current), limit_(limit) {}
+    constexpr edge_iterator() = default;
+    constexpr edge_iterator(I current, I limit) : current_(current), limit_(limit) {}
 
-    [[nodiscard]] reference operator*() const
+    [[nodiscard]] constexpr reference operator*() const
     {
         I next = current_;
         ++next;
@@ -38,23 +38,26 @@ public:
                 static_cast<std::iter_value_t<I>>(*next)};
     }
 
-    edge_iterator& operator++()
+    constexpr edge_iterator& operator++()
     {
         ++current_;
         return *this;
     }
 
-    edge_iterator operator++(int)
+    constexpr edge_iterator operator++(int)
     {
         edge_iterator tmp = *this;
         ++*this;
         return tmp;
     }
 
-    friend bool operator==(edge_iterator a, edge_iterator b) { return a.current_ == b.current_; }
+    friend constexpr bool operator==(edge_iterator a, edge_iterator b)
+    {
+        return a.current_ == b.current_;
+    }
 
-    [[nodiscard]] I base() const { return current_; }
-    [[nodiscard]] I limit() const { return limit_; }
+    [[nodiscard]] constexpr I base() const { return current_; }
+    [[nodiscard]] constexpr I limit() const { return limit_; }
 
 private:
     I current_{};
@@ -67,12 +70,12 @@ class edge_range {
     I last_{};
 
 public:
-    edge_range() = default;
-    edge_range(I first, I last) : first_(first), last_(last) {}
+    constexpr edge_range() = default;
+    constexpr edge_range(I first, I last) : first_(first), last_(last) {}
 
-    [[nodiscard]] edge_iterator<I> begin() const { return {first_, last_}; }
+    [[nodiscard]] constexpr edge_iterator<I> begin() const { return {first_, last_}; }
 
-    [[nodiscard]] edge_iterator<I> end() const
+    [[nodiscard]] constexpr edge_iterator<I> end() const
     {
         I cur = first_;
         if (cur == last_) {
@@ -86,25 +89,23 @@ public:
         if constexpr (std::bidirectional_iterator<I>) {
             return {std::prev(last_), last_};
         } else {
-            I e = first_;
-            I n = std::next(e);
-            while (std::next(n) != last_) {
+            I e = nxt;
+            while (++nxt != last_) {
                 ++e;
-                ++n;
             }
-            return {std::next(e), last_};
+            return {e, last_};
         }
     }
 };
 
 template <std::forward_iterator I>
-[[nodiscard]] edge_range<I> edges(I first, I last)
+[[nodiscard]] constexpr edge_range<I> edges(I first, I last)
 {
     return {first, last};
 }
 
 template <std::ranges::forward_range R>
-[[nodiscard]] auto edges(R& range)
+[[nodiscard]] constexpr auto edges(R& range)
 {
     return edges(std::ranges::begin(range), std::ranges::end(range));
 }
