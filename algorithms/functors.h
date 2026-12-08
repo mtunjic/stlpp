@@ -5,6 +5,7 @@
 #include <cctype>
 #include <cmath>
 #include <cstdint>
+#include <functional>
 #include <iostream>
 #include <limits>
 #include <ostream>
@@ -136,6 +137,48 @@ template <typename N>
 struct multiplies {
     constexpr N operator()(const N& x, const N& y) const { return x * y; }
 };
+
+template <typename T>
+[[nodiscard]] constexpr T identity_element(const std::plus<T>&) noexcept
+{
+    return T{0};
+}
+
+template <typename T>
+[[nodiscard]] constexpr T identity_element(const std::multiplies<T>&) noexcept
+{
+    return T{1};
+}
+
+template <typename T>
+[[nodiscard]] constexpr T identity_element(const std::bit_xor<T>&) noexcept
+{
+    return T{0};
+}
+
+template <typename T>
+[[nodiscard]] constexpr T identity_element(const std::bit_or<T>&) noexcept
+{
+    return T{0};
+}
+
+template <std::integral T>
+[[nodiscard]] constexpr T identity_element(const std::bit_and<T>&) noexcept
+{
+    return static_cast<T>(~T{0});
+}
+
+template <typename N>
+[[nodiscard]] constexpr N identity_element(const plus<N>&) noexcept
+{
+    return N{0};
+}
+
+template <typename N>
+[[nodiscard]] constexpr N identity_element(const multiplies<N>&) noexcept
+{
+    return N{1};
+}
 
 /// Division that returns `x` when `y == 0` (old STL++ convention).
 template <Number N>

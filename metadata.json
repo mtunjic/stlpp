@@ -1,0 +1,5 @@
+{
+  "name": "STL++ Workbench",
+  "description": "Interactive web workbench for STL++ (namespace mt) — Stepanov-style generic algorithms, counted ranges, containers, lazy iterators, and Google Benchmark telemetry.",
+  "requestFramePermissions": []
+}

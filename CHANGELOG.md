@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.4.0
+
+### Added
+
+- C++23 algebraic and graph concepts in `algorithms/concepts.h` (`Semigroup_operation`, `Monoid_operation`, `Group_operation`, `Idempotent_operation`, `Radix_key`, `Adjacency_graph`, `Weighted_graph`).
+- Monoid range structures: `mt::segment_tree`, `mt::fenwick_tree`, and `mt::sparse_table`.
+- Weighted and immutable Compressed Sparse Row graphs (`mt::weighted_graph`, `mt::csr_graph`) plus generic graph algorithms in `algorithms/graph_ops.h` (`bfs`, `std::expected` `topological_sort`, `dijkstra`, `kruskal_mst`, `tarjan_scc`).
+- O(n) `constexpr` LSD `mt::radix_sort` (`algorithms/radix_sort.h`) for signed/unsigned integers, IEEE-754 floats, and projections.
+- Missing EoP & selection algorithms (`algorithms/eop_extras.h`): `set_difference`, `set_symmetric_difference`, `k_way_merge`, `quickselect_n`, `sieve_of_eratosthenes`, `gallop_lower_bound`, `reservoir_sample`, and `edit_distance`.
+- Prefix, probabilistic, and cache containers: `mt::radix_trie`, `mt::bloom_filter`, and `mt::lru_cache`.
+- GoogleTest coverage (`test/modern_cpp23_extensions_test.cpp`) and upgraded interactive workbench visualizers (AVL `rope`, open-addressing `htable`, graph studio, monoid trees, radix sort passes, and prefix/cache sandboxes).
+
 ## 0.3.0
 
 ### Changed & Improved

@@ -18,7 +18,7 @@ From the repo root, package (or editable) `stlpp`, then:
 
 ```sh
 cd examples
-conan install . -of build --build=missing -s compiler.cppstd=20
+conan install . -of build --build=missing -s compiler.cppstd=23
 cmake -S . -B build -DCMAKE_TOOLCHAIN_FILE=build/conan_toolchain.cmake -DCMAKE_BUILD_TYPE=Release
 cmake --build build
 ./build/stlpp_examples
@@ -28,7 +28,7 @@ If the matching `stlpp/<version>` is not in the cache yet:
 
 ```sh
 # from repo root
-conan create . --build=missing -s compiler.cppstd=20
+conan create . --build=missing -s compiler.cppstd=23
 # or: conan editable add .
 ```
 
@@ -50,3 +50,8 @@ conan create . --build=missing -s compiler.cppstd=20
 | `dijkstra` | Decrease-key Dijkstra on `dynamic_pqueue` |
 | `text` | `lines` / `starts_with` / `words` / `group_by` on a corpus |
 | `combo` | In-place `next_combination` vs `next_permutation` |
+| `buildgraph` | Build DAG (`csr_graph`, `topological_sort`, `dijkstra`, `tarjan_scc`) + fiber `kruskal_mst` |
+| `telemetry` | Hourly traffic analytics with `segment_tree`, `fenwick_tree`, and `sparse_table` |
+| `radixbench` | O(n) stable `radix_sort` on IEEE-754 order ticks vs `std::stable_sort` |
+| `logmerge` | Sharded `k_way_merge`, `gallop_lower_bound`, `quickselect_n` SLAs, set diffs & `edit_distance` |
+| `edgecache` | API gateway: `radix_trie` routing, `bloom_filter` cold-miss guard & `lru_cache` |

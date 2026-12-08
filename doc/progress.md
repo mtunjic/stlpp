@@ -90,11 +90,28 @@ Checked items have tests. Open items are not done.
 - [x] partition_copy
 - [x] cartesian_product
 - [x] next_permutation
+- [x] set_difference
+- [x] set_symmetric_difference
+- [x] k_way_merge
+- [x] quickselect_n
+- [x] sieve_of_eratosthenes
+- [x] gallop_lower_bound
+- [x] reservoir_sample
+- [x] edit_distance
+
+## Graph algorithms
+
+- [x] bfs
+- [x] topological_sort
+- [x] dijkstra
+- [x] kruskal_mst
+- [x] tarjan_scc
 
 ## Hybrid, parallel and adaptive
 
 - [x] psort
 - [x] partial_bucketsort
+- [x] radix_sort
 - [x] map
 - [x] reduce
 - [x] fold
@@ -115,11 +132,19 @@ Checked items have tests. Open items are not done.
 - [x] vector_2d
 - [x] vector_3d
 - [x] graph
+- [x] weighted_graph
+- [x] csr_graph
 - [x] dynamic_pqueue
 - [x] quadtree
 - [x] zipper
 - [x] ring_buffer
 - [x] disjoint_set
+- [x] segment_tree
+- [x] fenwick_tree
+- [x] sparse_table
+- [x] radix_trie
+- [x] bloom_filter
+- [x] lru_cache
 
 ## Thread-safe Container Adaptors
 

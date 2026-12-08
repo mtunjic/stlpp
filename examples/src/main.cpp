@@ -52,6 +52,21 @@ const Demo kDemos[] = {
     {"combo", "Combinations vs permutations",
      "In-place next_combination walk; contrast with next_permutation order.",
      &stlpp_examples::demo_combinations},
+    {"buildgraph", "Build DAG & fiber backbone",
+     "CSR graph + std::expected TopoSort, Dijkstra, Tarjan SCC, and Kruskal MST.",
+     &stlpp_examples::demo_build_graph},
+    {"telemetry", "Telemetry monoid range trees",
+     "Segment tree, Fenwick binary lifting, and O(1) Sparse Table peak queries.",
+     &stlpp_examples::demo_telemetry_ranges},
+    {"radixbench", "Financial tick LSD radix sort",
+     "O(n) stable radix_sort on IEEE-754 struct projections vs std::stable_sort.",
+     &stlpp_examples::demo_radix_telemetry},
+    {"logmerge", "Distributed log analytics",
+     "k_way_merge, gallop search, quickselect SLA percentiles, set diffs & edit distance.",
+     &stlpp_examples::demo_log_analytics},
+    {"edgecache", "API edge gateway stack",
+     "Radix Trie route autocomplete, Bloom negative cache, and O(1) LRU cache.",
+     &stlpp_examples::demo_edge_cache},
 };
 
 void print_menu()

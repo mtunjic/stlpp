@@ -35,7 +35,11 @@ CMakeUserPresets.json
 test_package/build/
 /build-pkg/
 /dist-stlpp/
-*main*
+/main
 build/
 /out/
 tmp/
+node_modules/
+dist/
+.playwright-cli/
+public/*.zip

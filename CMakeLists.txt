@@ -171,7 +171,8 @@ if(BUILD_TESTING)
         test/generic_containers_test.cpp
         test/generic_extensions_test.cpp
         test/generic_random_test.cpp
-        test/generic_fp_test.cpp)
+        test/generic_fp_test.cpp
+        test/modern_cpp23_extensions_test.cpp)
     target_link_libraries(stlpp_tests PRIVATE stlpp GTest::gtest_main)
     stlpp_enable_warnings(stlpp_tests)
     stlpp_enable_sanitizers(stlpp_tests)
