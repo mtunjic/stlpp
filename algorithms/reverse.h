@@ -29,19 +29,20 @@ constexpr I reverse_n(I first, N n)
         I end = first + static_cast<Difference_type<I>>(n);
         std::reverse(first, end);
         return end;
-    }
-    if (n == N{1}) {
-        return ++first;
-    }
+    } else {
+        if (n == N{1}) {
+            return ++first;
+        }
 
-    const N h = half(n);
-    I middle = reverse_n(first, h);
-    if (odd(n)) {
-        ++middle;
+        const N h = half(n);
+        I middle = reverse_n(first, h);
+        if (odd(n)) {
+            ++middle;
+        }
+        I result = reverse_n(middle, h);
+        (void)swap_ranges_n(first, middle, h);
+        return result;
     }
-    I result = reverse_n(middle, h);
-    (void)swap_ranges_n(first, middle, h);
-    return result;
 }
 
 /// Reverse the first `n` elements of `[first, last)` (clipped to the range).
@@ -165,21 +166,24 @@ constexpr I reverse_n_adaptive(I first, N n, B buffer, N n_buf)
         return ++first;
     }
     if constexpr (std::random_access_iterator<I>) {
+        (void)buffer;
+        (void)n_buf;
         I end = first + static_cast<Difference_type<I>>(n);
         std::reverse(first, end);
         return end;
+    } else {
+        if (n_buf >= n) {
+            return reverse_n_with_buffer(first, n, buffer);
+        }
+        const N h = half(n);
+        I middle = reverse_n_adaptive(first, h, buffer, n_buf);
+        if (odd(n)) {
+            ++middle;
+        }
+        I result = reverse_n_adaptive(middle, h, buffer, n_buf);
+        (void)swap_ranges_n(first, middle, h);
+        return result;
     }
-    if (n_buf >= n) {
-        return reverse_n_with_buffer(first, n, buffer);
-    }
-    const N h = half(n);
-    I middle = reverse_n_adaptive(first, h, buffer, n_buf);
-    if (odd(n)) {
-        ++middle;
-    }
-    I result = reverse_n_adaptive(middle, h, buffer, n_buf);
-    (void)swap_ranges_n(first, middle, h);
-    return result;
 }
 
 /// Cycle values along a transformation of iterators (EoP `cycle_to`):
