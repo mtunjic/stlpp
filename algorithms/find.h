@@ -45,7 +45,7 @@ template <std::input_iterator I, std::sentinel_for<I> S, typename P>
 
 template <std::ranges::input_range R, typename P>
     requires std::predicate<P&, std::ranges::range_reference_t<R>>
-[[nodiscard]] auto find_if_n(R& range, std::ranges::range_difference_t<R> n, P pred)
+[[nodiscard]] constexpr auto find_if_n(R& range, std::ranges::range_difference_t<R> n, P pred)
 {
     return find_if_n(std::ranges::begin(range), std::ranges::end(range), n, std::move(pred));
 }
@@ -139,11 +139,15 @@ template <std::forward_iterator I>
     if (first == last) {
         return last;
     }
-    I prev = first;
-    while (++first != last) {
-        prev = first;
+    if constexpr (std::bidirectional_iterator<I>) {
+        return std::prev(last);
+    } else {
+        I prev = first;
+        while (++first != last) {
+            prev = first;
+        }
+        return prev;
     }
-    return prev;
 }
 
 /// Advance while `!pred(*it)` with no end check (EoP). Precondition: a match exists.

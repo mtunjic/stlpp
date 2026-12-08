@@ -60,23 +60,6 @@ template <std::ranges::input_range R0, std::ranges::input_range R1>
     return find_mismatch(std::forward<R0>(r0), std::forward<R1>(r1), std::equal_to<>{});
 }
 
-/// First adjacent pair `(prev, cur)` where `r(*prev, *cur)` is false.
-template <std::input_iterator I, typename R>
-    requires std::predicate<R, std::iter_reference_t<I>, std::iter_reference_t<I>>
-[[nodiscard]] constexpr I find_adjacent_mismatch(I f, I l, R r)
-{
-    if (f == l) {
-        return l;
-    }
-    auto x = *f;
-    ++f;
-    while (f != l && std::invoke(r, x, *f)) {
-        x = *f;
-        ++f;
-    }
-    return f;
-}
-
 /// Forward-iterator variant (EoP): returns the second iterator of the first mismatching pair.
 template <std::forward_iterator I, typename R>
     requires std::predicate<R, std::iter_reference_t<I>, std::iter_reference_t<I>>
@@ -91,6 +74,27 @@ template <std::forward_iterator I, typename R>
         ++f;
     } while (f != l && std::invoke(r, *t, *f));
     return f;
+}
+
+/// First adjacent pair `(prev, cur)` where `r(*prev, *cur)` is false.
+template <std::input_iterator I, typename R>
+    requires std::predicate<R, std::iter_reference_t<I>, std::iter_reference_t<I>>
+[[nodiscard]] constexpr I find_adjacent_mismatch(I f, I l, R r)
+{
+    if constexpr (std::forward_iterator<I>) {
+        return find_adjacent_mismatch_forward(f, l, std::move(r));
+    } else {
+        if (f == l) {
+            return l;
+        }
+        auto x = *f;
+        ++f;
+        while (f != l && std::invoke(r, x, *f)) {
+            x = *f;
+            ++f;
+        }
+        return f;
+    }
 }
 
 /// True when relation `r` holds between every adjacent pair.

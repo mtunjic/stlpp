@@ -20,13 +20,13 @@ namespace mt {
 ///   // v == {0, 1, 4}
 template <std::forward_iterator I, typename P>
     requires std::predicate<P&, std::iter_reference_t<I>>
-I remove_if_not(I first, I last, P pred)
+constexpr I remove_if_not(I first, I last, P pred)
 {
     return std::remove_if(first, last, std::not_fn(std::move(pred)));
 }
 
 template <std::ranges::forward_range R, typename P>
-auto remove_if_not(R& range, P pred)
+constexpr auto remove_if_not(R& range, P pred)
 {
     return remove_if_not(std::ranges::begin(range), std::ranges::end(range), std::move(pred));
 }
@@ -40,13 +40,13 @@ auto remove_if_not(R& range, P pred)
 ///   // [v.begin(), p) == {1, 3}
 template <std::forward_iterator I, typename P>
     requires std::predicate<P&, std::iter_reference_t<I>>
-[[nodiscard]] I remove_if(I first, I last, P pred)
+[[nodiscard]] constexpr I remove_if(I first, I last, P pred)
 {
     return std::remove_if(first, last, std::move(pred));
 }
 
 template <std::ranges::forward_range R, typename P>
-auto remove_if(R& range, P pred)
+constexpr auto remove_if(R& range, P pred)
 {
     return remove_if(std::ranges::begin(range), std::ranges::end(range), std::move(pred));
 }
@@ -62,7 +62,7 @@ auto remove_if(R& range, P pred)
 ///   // [w, v.end()) == {0, 1, 4}
 template <std::bidirectional_iterator I, typename P>
     requires std::predicate<P&, std::iter_reference_t<I>>
-I remove_if_not_backward(I first, I last, P pred)
+constexpr I remove_if_not_backward(I first, I last, P pred)
 {
     I write = last;
     while (first != last) {

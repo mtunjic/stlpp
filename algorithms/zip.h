@@ -2,6 +2,7 @@
 
 #include "concepts.h"
 
+#include <algorithm>
 #include <functional>
 #include <iterator>
 #include <ranges>
@@ -52,7 +53,7 @@ template <std::input_iterator I1, std::sentinel_for<I1> S1, std::input_iterator 
 ///   auto z = mt::zip(a, b);  // vector of pairs
 template <std::input_iterator I1, std::sentinel_for<I1> S1, std::input_iterator I2,
           std::sentinel_for<I2> S2, std::weakly_incrementable O>
-O zip(I1 first1, S1 last1, I2 first2, S2 last2, O dest)
+constexpr O zip(I1 first1, S1 last1, I2 first2, S2 last2, O dest)
 {
     while (first1 != last1 && first2 != last2) {
         *dest = std::pair<Value_type<I1>, Value_type<I2>>{*first1, *first2};
@@ -64,11 +65,14 @@ O zip(I1 first1, S1 last1, I2 first2, S2 last2, O dest)
 }
 
 template <std::ranges::input_range R1, std::ranges::input_range R2>
-[[nodiscard]] auto zip(R1&& a, R2&& b)
+[[nodiscard]] constexpr auto zip(R1&& a, R2&& b)
 {
     using T1 = std::ranges::range_value_t<R1>;
     using T2 = std::ranges::range_value_t<R2>;
     std::vector<std::pair<T1, T2>> out;
+    if constexpr (std::ranges::sized_range<R1> && std::ranges::sized_range<R2>) {
+        out.reserve(std::min(std::ranges::size(a), std::ranges::size(b)));
+    }
     zip(std::ranges::begin(a), std::ranges::end(a), std::ranges::begin(b), std::ranges::end(b),
         std::back_inserter(out));
     return out;
@@ -83,7 +87,7 @@ template <std::ranges::input_range R1, std::ranges::input_range R2>
 ///   // out == {11, 22}
 template <std::input_iterator I1, std::sentinel_for<I1> S1, std::input_iterator I2,
           std::sentinel_for<I2> S2, std::weakly_incrementable O, typename Op>
-O zip_with(I1 first1, S1 last1, I2 first2, S2 last2, O dest, Op op)
+constexpr O zip_with(I1 first1, S1 last1, I2 first2, S2 last2, O dest, Op op)
 {
     while (first1 != last1 && first2 != last2) {
         *dest = std::invoke(op, *first1, *first2);
@@ -106,8 +110,9 @@ template <std::input_iterator I, std::sentinel_for<I> S, std::weakly_incrementab
 [[nodiscard]] constexpr std::pair<O1, O2> unzip(I first, S last, O1 dest1, O2 dest2)
 {
     for (; first != last; ++first) {
-        *dest1 = (*first).first;
-        *dest2 = (*first).second;
+        auto&& elem = *first;
+        *dest1 = elem.first;
+        *dest2 = elem.second;
         ++dest1;
         ++dest2;
     }

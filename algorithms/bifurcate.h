@@ -69,7 +69,7 @@ Proc traverse_nonempty(C c, Proc proc)
 
 /// One iterative traverse step (EoP). Returns +1 descend, 0 stay, -1 ascend.
 template <typename C>
-int traverse_step(visit& v, C& c)
+constexpr int traverse_step(visit& v, C& c)
 {
     switch (v) {
     case visit::pre:
@@ -94,7 +94,7 @@ int traverse_step(visit& v, C& c)
         c = predecessor(c);
         return -1;
     }
-    return 0;
+    std::unreachable();
 }
 
 template <typename C>
@@ -211,15 +211,17 @@ template <typename C0, typename C1>
     }
 }
 
+namespace detail {
+
 template <typename C0, typename C1, typename R>
-[[nodiscard]] bool bifurcate_equivalent_nonempty(C0 c0, C1 c1, R r)
+[[nodiscard]] constexpr bool bifurcate_equivalent_nonempty_ref(C0 c0, C1 c1, R& r)
 {
     if (!std::invoke(r, source(c0), source(c1))) {
         return false;
     }
     if (has_left_successor(c0)) {
         if (!has_left_successor(c1) ||
-            !bifurcate_equivalent_nonempty(left_successor(c0), left_successor(c1), r)) {
+            !bifurcate_equivalent_nonempty_ref(left_successor(c0), left_successor(c1), r)) {
             return false;
         }
     } else if (has_left_successor(c1)) {
@@ -227,13 +229,21 @@ template <typename C0, typename C1, typename R>
     }
     if (has_right_successor(c0)) {
         if (!has_right_successor(c1) ||
-            !bifurcate_equivalent_nonempty(right_successor(c0), right_successor(c1), r)) {
+            !bifurcate_equivalent_nonempty_ref(right_successor(c0), right_successor(c1), r)) {
             return false;
         }
     } else if (has_right_successor(c1)) {
         return false;
     }
     return true;
+}
+
+}  // namespace detail
+
+template <typename C0, typename C1, typename R>
+[[nodiscard]] constexpr bool bifurcate_equivalent_nonempty(C0 c0, C1 c1, R r)
+{
+    return detail::bifurcate_equivalent_nonempty_ref(c0, c1, r);
 }
 
 template <typename C0, typename C1>
@@ -299,7 +309,7 @@ template <typename C0, typename C1, typename R>
         (void)traverse_step(v0, c0);
         (void)traverse_step(v1, c1);
         if (v0 != v1) {
-            return v0 > v1;
+            return std::to_underlying(v0) > std::to_underlying(v1);
         }
         if (c0 == root0 && v0 == visit::post) {
             return false;
@@ -350,17 +360,20 @@ Proc traverse_rotating(C c, Proc proc)
 }
 
 // Rotations update child parent links, including temporary links to the root.
-// Restore the original external parent after the child links are restored.
+// Restore the original external parent even if `proc` throws.
 template <typename T, typename Proc>
 Proc traverse_rotating(btree_coord<T> c, Proc proc)
 {
     if (empty(c)) {
         return proc;
     }
-    auto* parent = c.ptr()->parent;
-    auto result = traverse_rotating<btree_coord<T>, Proc>(c, std::move(proc));
-    c.ptr()->parent = parent;
-    return result;
+    struct parent_guard {
+        btree_node<T>* node;
+        btree_node<T>* saved;
+        ~parent_guard() { node->parent = saved; }
+    };
+    parent_guard guard{c.ptr(), c.ptr()->parent};
+    return traverse_rotating<btree_coord<T>, Proc>(c, std::move(proc));
 }
 
 template <typename C>
@@ -393,7 +406,8 @@ struct phased_applicator {
 template <typename C, typename Proc>
 Proc traverse_phased_rotating(C c, int phase, Proc proc)
 {
-    phased_applicator<int, Proc> applicator{3, phase, 0, std::move(proc)};
+    const int normalized = ((phase % 3) + 3) % 3;
+    phased_applicator<int, Proc> applicator{3, normalized, 0, std::move(proc)};
     return traverse_rotating(c, std::move(applicator)).proc;
 }
 

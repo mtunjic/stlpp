@@ -28,7 +28,7 @@ template <std::forward_iterator I, typename Comp = std::less<>>
         return {min_it, max_it};
     }
 
-    if (comp(*first, *min_it)) {
+    if (std::invoke(comp, *first, *min_it)) {
         min_it = first;
     } else {
         max_it = first;
@@ -39,9 +39,9 @@ template <std::forward_iterator I, typename Comp = std::less<>>
         I next = first;
         ++next;
         if (next == last) {
-            if (comp(*first, *min_it)) {
+            if (std::invoke(comp, *first, *min_it)) {
                 min_it = first;
-            } else if (!comp(*first, *max_it)) {
+            } else if (!std::invoke(comp, *first, *max_it)) {
                 max_it = first;
             }
             break;
@@ -49,13 +49,13 @@ template <std::forward_iterator I, typename Comp = std::less<>>
 
         I a = first;
         I b = next;
-        if (comp(*b, *a)) {
+        if (std::invoke(comp, *b, *a)) {
             std::swap(a, b);
         }
-        if (comp(*a, *min_it)) {
+        if (std::invoke(comp, *a, *min_it)) {
             min_it = a;
         }
-        if (!comp(*b, *max_it)) {
+        if (!std::invoke(comp, *b, *max_it)) {
             max_it = b;
         }
         ++next;

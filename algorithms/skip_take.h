@@ -16,15 +16,23 @@ namespace mt {
 template <std::input_iterator I, std::sentinel_for<I> S>
 [[nodiscard]] constexpr I skip(I first, S last, Difference_type<I> n)
 {
-    while (n > 0 && first != last) {
-        ++first;
-        --n;
+    if (n <= 0) {
+        return first;
     }
-    return first;
+    if constexpr (std::random_access_iterator<I> && std::sized_sentinel_for<S, I>) {
+        const auto d = last - first;
+        return d <= 0 ? first : first + (n < d ? n : d);
+    } else {
+        while (n > 0 && first != last) {
+            ++first;
+            --n;
+        }
+        return first;
+    }
 }
 
 template <std::ranges::input_range R>
-[[nodiscard]] auto skip(R& range, std::ranges::range_difference_t<R> n)
+[[nodiscard]] constexpr auto skip(R& range, std::ranges::range_difference_t<R> n)
 {
     auto b = skip(std::ranges::begin(range), std::ranges::end(range), n);
     return std::ranges::subrange(b, std::ranges::end(range));
@@ -45,7 +53,7 @@ template <std::input_iterator I, std::sentinel_for<I> S, typename P>
 }
 
 template <std::ranges::input_range R, typename P>
-[[nodiscard]] auto skip_while(R& range, P pred)
+[[nodiscard]] constexpr auto skip_while(R& range, P pred)
 {
     auto b = skip_while(std::ranges::begin(range), std::ranges::end(range), std::move(pred));
     return std::ranges::subrange(b, std::ranges::end(range));
@@ -58,16 +66,24 @@ template <std::ranges::input_range R, typename P>
 template <std::forward_iterator I, std::sentinel_for<I> S>
 [[nodiscard]] constexpr std::pair<I, I> take(I first, S last, Difference_type<I> n)
 {
-    I taken = first;
-    while (n > 0 && taken != last) {
-        ++taken;
-        --n;
+    if (n <= 0) {
+        return {first, first};
     }
-    return {first, taken};
+    if constexpr (std::random_access_iterator<I> && std::sized_sentinel_for<S, I>) {
+        const auto d = last - first;
+        return {first, d <= 0 ? first : first + (n < d ? n : d)};
+    } else {
+        I taken = first;
+        while (n > 0 && taken != last) {
+            ++taken;
+            --n;
+        }
+        return {first, taken};
+    }
 }
 
 template <std::ranges::forward_range R>
-[[nodiscard]] auto take(R& range, std::ranges::range_difference_t<R> n)
+[[nodiscard]] constexpr auto take(R& range, std::ranges::range_difference_t<R> n)
 {
     auto [a, b] = take(std::ranges::begin(range), std::ranges::end(range), n);
     return std::ranges::subrange(a, b);
@@ -91,7 +107,7 @@ template <std::forward_iterator I, std::sentinel_for<I> S, typename P>
 }
 
 template <std::ranges::forward_range R, typename P>
-[[nodiscard]] auto take_while(R& range, P pred)
+[[nodiscard]] constexpr auto take_while(R& range, P pred)
 {
     auto [a, b] = take_while(std::ranges::begin(range), std::ranges::end(range), std::move(pred));
     return std::ranges::subrange(a, b);

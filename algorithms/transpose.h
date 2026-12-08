@@ -13,7 +13,8 @@ namespace mt {
 ///   std::vector<std::vector<int>> m{{1, 2, 3}, {4, 5, 6}};
 ///   auto t = mt::transpose(m);  // {{1, 4}, {2, 5}, {3, 6}}
 template <typename T>
-[[nodiscard]] std::vector<std::vector<T>> transpose(const std::vector<std::vector<T>>& matrix)
+[[nodiscard]] constexpr std::vector<std::vector<T>>
+transpose(const std::vector<std::vector<T>>& matrix)
 {
     if (matrix.empty()) {
         return {};

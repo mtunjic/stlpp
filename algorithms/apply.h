@@ -19,7 +19,7 @@ namespace mt {
 template <std::forward_iterator I, std::sentinel_for<I> S, typename F>
     requires std::invocable<F&, std::iter_reference_t<I>> &&
              std::indirectly_writable<I, std::invoke_result_t<F&, std::iter_reference_t<I>>>
-void apply(I first, S last, F f)
+constexpr void apply(I first, S last, F f)
 {
     for (; first != last; ++first) {
         *first = std::invoke(f, *first);
@@ -27,7 +27,7 @@ void apply(I first, S last, F f)
 }
 
 template <std::ranges::forward_range R, typename F>
-void apply(R&& range, F f)
+constexpr void apply(R&& range, F f)
 {
     apply(std::ranges::begin(range), std::ranges::end(range), std::move(f));
 }
@@ -43,7 +43,7 @@ void apply(R&& range, F f)
 template <std::forward_iterator I, std::sentinel_for<I> S, typename F, typename P>
     requires std::invocable<F&, std::iter_reference_t<I>> &&
              std::predicate<P&, std::iter_reference_t<I>>
-I apply_until(I first, S last, F f, P pred)
+constexpr I apply_until(I first, S last, F f, P pred)
 {
     for (; first != last && !std::invoke(pred, *first); ++first) {
         *first = std::invoke(f, *first);
@@ -52,7 +52,7 @@ I apply_until(I first, S last, F f, P pred)
 }
 
 template <std::ranges::forward_range R, typename F, typename P>
-auto apply_until(R& range, F f, P pred)
+constexpr auto apply_until(R& range, F f, P pred)
 {
     return apply_until(std::ranges::begin(range), std::ranges::end(range), std::move(f),
                        std::move(pred));

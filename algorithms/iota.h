@@ -27,7 +27,7 @@ constexpr void iota(I first, S last, Value_type<I> value = {})
 
 template <std::ranges::forward_range R>
     requires std::incrementable<std::ranges::range_value_t<R>>
-void iota(R&& range, std::ranges::range_value_t<R> value = {})
+constexpr void iota(R&& range, std::ranges::range_value_t<R> value = {})
 {
     mt::iota(std::ranges::begin(range), std::ranges::end(range), std::move(value));
 }
@@ -39,13 +39,24 @@ void iota(R&& range, std::ranges::range_value_t<R> value = {})
 ///   mt::reverse_iota(v.begin(), v.end());  // {3, 2, 1, 0}
 template <std::forward_iterator I>
     requires std::incrementable<Value_type<I>>
-void reverse_iota(I first, I last)
+constexpr void reverse_iota(I first, I last)
 {
-    auto n = std::distance(first, last);
-    auto value = static_cast<Value_type<I>>(n);
-    for (; first != last; ++first) {
-        --value;
-        *first = value;
+    if constexpr (std::bidirectional_iterator<I>) {
+        Value_type<I> value{};
+        while (first != last) {
+            --last;
+            *last = value;
+            if (first != last) {
+                ++value;
+            }
+        }
+    } else {
+        const auto n = std::distance(first, last);
+        auto value = static_cast<Value_type<I>>(n);
+        for (; first != last; ++first) {
+            --value;
+            *first = value;
+        }
     }
 }
 
@@ -55,7 +66,7 @@ void reverse_iota(I first, I last)
 ///   std::vector<int> v(5);
 ///   mt::hill(v.begin(), v.end());
 template <std::forward_iterator I>
-void hill(I first, I last)
+constexpr void hill(I first, I last)
 {
     const auto n = std::distance(first, last);
     const I middle = mt::successor(first, n / 2);
@@ -69,7 +80,7 @@ void hill(I first, I last)
 ///   std::vector<int> v(5);
 ///   mt::valley(v.begin(), v.end());  // {1, 0, 0, 1, 2}
 template <std::forward_iterator I>
-void valley(I first, I last)
+constexpr void valley(I first, I last)
 {
     const auto n = std::distance(first, last);
     const I middle = mt::successor(first, n / 2);

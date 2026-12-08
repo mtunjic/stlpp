@@ -2,6 +2,7 @@
 
 #include "concepts.h"
 
+#include <climits>
 #include <cstdint>
 
 namespace mt {
@@ -42,7 +43,7 @@ template <Integer N>
 template <UnsignedInteger N>
 [[nodiscard]] constexpr std::uint8_t high_byte(N x) noexcept
 {
-    return static_cast<std::uint8_t>(x >> ((sizeof(N) - 1U) * 8U));
+    return static_cast<std::uint8_t>(x >> ((sizeof(N) - 1U) * static_cast<std::size_t>(CHAR_BIT)));
 }
 
 }  // namespace mt

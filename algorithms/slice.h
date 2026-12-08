@@ -21,6 +21,9 @@ template <std::random_access_iterator I>
                                               Difference_type<I> count)
 {
     const Difference_type<I> n = last - first;
+    if (n <= 0) {
+        return {first, first};
+    }
     if (start < 0) {
         start = 0;
     }
@@ -38,8 +41,8 @@ template <std::random_access_iterator I>
 }
 
 template <std::ranges::random_access_range R>
-[[nodiscard]] auto slice(R& range, std::ranges::range_difference_t<R> start,
-                         std::ranges::range_difference_t<R> count)
+[[nodiscard]] constexpr auto slice(R& range, std::ranges::range_difference_t<R> start,
+                                   std::ranges::range_difference_t<R> count)
 {
     auto [a, b] = slice(std::ranges::begin(range), std::ranges::end(range), start, count);
     return std::ranges::subrange(a, b);

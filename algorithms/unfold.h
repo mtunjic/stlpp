@@ -18,7 +18,7 @@ namespace mt {
 ///   };
 ///   auto v = mt::unfold(f, 3);  // {3, 2, 1}
 template <typename F, typename State, std::weakly_incrementable O>
-O unfold(F f, State state, O dest)
+constexpr O unfold(F f, State state, O dest)
 {
     while (auto step = std::invoke(f, state)) {
         *dest = std::move(step->first);
@@ -29,7 +29,7 @@ O unfold(F f, State state, O dest)
 }
 
 template <typename F, typename State>
-[[nodiscard]] auto unfold(F f, State state)
+[[nodiscard]] constexpr auto unfold(F f, State state)
 {
     using Step = std::invoke_result_t<F&, State>;
     using Pair = typename Step::value_type;
@@ -44,18 +44,23 @@ template <typename F, typename State>
 ///   auto v = mt::iterate_n(5, 1, [](int x) { return x * 2; });
 ///   // {1, 2, 4, 8, 16}
 template <typename N, typename T, typename F, std::weakly_incrementable O>
-O iterate_n(N n, T x, F f, O dest)
+constexpr O iterate_n(N n, T x, F f, O dest)
 {
-    for (N i = N{0}; i < n; ++i) {
+    if (n <= N{0}) {
+        return dest;
+    }
+    for (N i = N{1}; i < n; ++i) {
         *dest = x;
         ++dest;
         x = std::invoke(f, std::move(x));
     }
+    *dest = std::move(x);
+    ++dest;
     return dest;
 }
 
 template <typename N, typename T, typename F>
-[[nodiscard]] auto iterate_n(N n, T x, F f)
+[[nodiscard]] constexpr auto iterate_n(N n, T x, F f)
 {
     std::vector<T> out;
     if (n <= N{0}) {
