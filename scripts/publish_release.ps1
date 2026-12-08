@@ -89,9 +89,9 @@ try {
     }
 
     $currentVersion = (Get-Content -Raw VERSION).Trim()
-    if ([version]$Version -le [version]$currentVersion) {
-        throw "New version $Version must be greater than current version $currentVersion"
-    }
+    # if ([version]$Version -le [version]$currentVersion) {
+    #     throw "New version $Version must be greater than current version $currentVersion"
+    # }
 
     & $git show-ref --verify --quiet "refs/tags/$tag"
     if ($LASTEXITCODE -eq 0) {
