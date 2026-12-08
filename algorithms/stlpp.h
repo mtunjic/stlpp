@@ -1,9 +1,9 @@
 #pragma once
 
 #define STLPP_VERSION_MAJOR 0
-#define STLPP_VERSION_MINOR 3
+#define STLPP_VERSION_MINOR 4
 #define STLPP_VERSION_PATCH 0
-#define STLPP_VERSION "0.3.0"
+#define STLPP_VERSION "0.4.0"
 
 #include "apply.h"
 #include "bifurcate.h"
@@ -13,6 +13,7 @@
 #include "compare.h"
 #include "concepts.h"
 #include "copy.h"
+#include "eop_extras.h"
 #include "fill.h"
 #include "find.h"
 #include "gcd.h"
@@ -31,6 +32,7 @@
 #include "power.h"
 #include "psort.h"
 #include "quantifiers.h"
+#include "radix_sort.h"
 #include "random.h"
 #include "range_ops.h"
 #include "reduce.h"
@@ -69,3 +71,4 @@
 #include "zip_iterator.h"
 
 #include "containers.h"
+#include "graph_ops.h"

@@ -25,5 +25,10 @@ void demo_quadtree_query();
 void demo_dijkstra();
 void demo_text_pipeline();
 void demo_combinations();
+void demo_build_graph();
+void demo_telemetry_ranges();
+void demo_radix_telemetry();
+void demo_log_analytics();
+void demo_edge_cache();
 
 }  // namespace stlpp_examples

@@ -3,14 +3,18 @@
 #include "stlpp.h"
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cmath>
+#include <cstdint>
 #include <iomanip>
 #include <iostream>
+#include <iterator>
 #include <limits>
 #include <numeric>
 #include <random>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace stlpp_examples {
@@ -1086,6 +1090,342 @@ void demo_combinations()
     std::cout << "Combinations ignore order (committee); permutations do not\n"
                  "(speaking order). Both are in-place generators — no extra\n"
                  "allocation per tuple, just a bidirectional rearrangement.\n";
+}
+
+void demo_build_graph()
+{
+    banner("Build DAG & fiber backbone — CSR graph, TopoSort, Dijkstra, SCC, Kruskal");
+
+    // Realistic C++ target build graph (edge u -> v means u must finish before v).
+    constexpr std::array<std::string_view, 7> targets{
+        "concepts", "functors", "graph", "graph_ops", "segment_tree", "radix_sort", "stlpp_app",
+    };
+    mt::weighted_graph<double> dag(targets.size());
+    dag.add_edge(0, 1, 1.2);  // concepts -> functors (compile cost in sec)
+    dag.add_edge(0, 2, 0.8);  // concepts -> graph
+    dag.add_edge(1, 4, 1.5);  // functors -> segment_tree
+    dag.add_edge(0, 5, 1.9);  // concepts -> radix_sort
+    dag.add_edge(2, 3, 2.4);  // graph -> graph_ops
+    dag.add_edge(3, 6, 1.1);  // graph_ops -> stlpp_app
+    dag.add_edge(4, 6, 0.9);  // segment_tree -> stlpp_app
+    dag.add_edge(5, 6, 1.0);  // radix_sort -> stlpp_app
+
+    // Pack into cache-friendly immutable Compressed Sparse Row layout.
+    const auto csr = mt::csr_graph<double>::from_weighted(dag);
+    std::cout << "Packed " << csr.size() << " build targets and " << csr.edge_count()
+              << " edges into immutable mt::csr_graph<double>\n  CSR offsets: [";
+    const auto offs = csr.offsets();
+    for (std::size_t i = 0; i < offs.size(); ++i) {
+        std::cout << offs[i] << (i + 1 < offs.size() ? ", " : "]\n\n");
+    }
+
+    const auto order = mt::topological_sort(csr);
+    if (order.has_value()) {
+        std::cout << "Valid topological build order (Kahn via std::expected):\n  ";
+        for (std::size_t i = 0; i < order->size(); ++i) {
+            std::cout << targets[(*order)[i]] << (i + 1 < order->size() ? " → " : "\n");
+        }
+    }
+
+    const auto sp = mt::dijkstra(csr, 0);
+    if (sp.has_value()) {
+        std::cout << "\nShortest weighted dependency chain from " << targets[0]
+                  << " (Dijkstra on CSR):\n";
+        std::cout << std::fixed << std::setprecision(1);
+        for (std::size_t v = 0; v < targets.size(); ++v) {
+            std::cout << "  " << std::setw(13) << targets[v] << "  cost=" << sp->distance[v]
+                      << "s\n";
+        }
+    }
+
+    // Inject an accidental cyclic include: stlpp_app -> concepts.
+    dag.add_edge(6, 0, 0.5);
+    const auto cyclic = mt::topological_sort(dag);
+    std::cout << "\nAfter injecting cyclic dependency (stlpp_app → concepts):\n";
+    std::cout << "  topological_sort detected cycle? " << std::boolalpha
+              << (!cyclic.has_value() && cyclic.error() == mt::graph_error::cycle_detected) << "\n";
+    const auto scc = mt::tarjan_scc(dag);
+    std::cout << "  Tarjan SCCs (" << scc.components.size() << "):\n";
+    for (const auto& comp : scc.components) {
+        std::cout << "    { ";
+        for (std::size_t i = 0; i < comp.size(); ++i) {
+            std::cout << targets[comp[i]] << (i + 1 < comp.size() ? ", " : " }\n");
+        }
+    }
+
+    // Datacenter fiber backbone via Kruskal MST.
+    constexpr std::array<std::string_view, 5> sites{"FRA", "AMS", "LON", "ZRH", "WAW"};
+    const std::vector<mt::edge_triple<int>> links{
+        {0, 1, 4},  {0, 2, 7},  {1, 2, 3},  {0, 3, 2},
+        {3, 4, 8},  {0, 4, 6},  {1, 4, 9},
+    };
+    const auto mst = mt::kruskal_mst(sites.size(), links);
+    std::cout << "\nDatacenter fiber backbone (Kruskal MST, connected=" << mst.connected
+              << ", total=" << mst.total_weight << "M):\n";
+    for (const auto& e : mst.edges) {
+        std::cout << "  " << sites[e.from] << " --" << e.weight << "M-- " << sites[e.to] << "\n";
+    }
+    std::cout << "\nOne set of generic graph algorithms works identically on\n"
+                 "mutable weighted_graph and contiguous zero-alloc csr_graph.\n";
+}
+
+void demo_telemetry_ranges()
+{
+    banner("Telemetry analytics — segment_tree, fenwick_tree, sparse_table");
+
+    // Simulated hourly API requests (in thousands) across 12 hours.
+    const std::vector<int> hourly_k{18, 22, 15, 42, 65, 58, 71, 63, 49, 88, 54, 31};
+
+    struct MaxOp {
+        constexpr int operator()(int a, int b) const noexcept { return a > b ? a : b; }
+    };
+    struct MinOp {
+        constexpr int operator()(int a, int b) const noexcept { return a < b ? a : b; }
+    };
+
+    mt::segment_tree<int> seg_sum(hourly_k);
+    mt::segment_tree<int, MinOp> seg_min(hourly_k, MinOp{}, std::numeric_limits<int>::max());
+    mt::fenwick_tree<int> bit_sum(hourly_k);
+    mt::sparse_table<int, MaxOp> peak_table(hourly_k);
+
+    std::cout << "Hourly traffic (k req/hr, 12h window):\n  ";
+    for (std::size_t h = 0; h < hourly_k.size(); ++h) {
+        std::cout << "h" << h << "=" << hourly_k[h] << (h + 1 < hourly_k.size() ? "  " : "\n\n");
+    }
+
+    std::cout << "Window [3, 9) analytics:\n";
+    std::cout << "  segment_tree sum  = " << seg_sum.query(3, 9) << "k\n";
+    std::cout << "  fenwick_tree sum  = " << bit_sum.range_query(3, 9) << "k\n";
+    std::cout << "  segment_tree min  = " << seg_min.query(3, 9) << "k\n";
+    std::cout << "  sparse_table peak = " << peak_table.query(3, 9) << "k  (O(1) idempotent)\n";
+
+    constexpr int daily_quota = 250;
+    const std::size_t breach_hour = bit_sum.lower_bound_prefix(daily_quota);
+    std::cout << "\nQuota threshold (" << daily_quota << "k cumulative requests):\n";
+    std::cout << "  first breached at hour h" << breach_hour
+              << "  (prefix=" << bit_sum.prefix_query(breach_hour + 1) << "k)\n";
+
+    // Live traffic spike at hour 5: +40k requests.
+    seg_sum.combine(5, 40);
+    seg_min.update(5, hourly_k[5] + 40);
+    bit_sum.add(5, 40);
+
+    bool all_agree = true;
+    for (std::size_t l = 0; l < hourly_k.size(); ++l) {
+        for (std::size_t r = l + 1; r <= hourly_k.size(); ++r) {
+            if (seg_sum.query(l, r) != bit_sum.range_query(l, r)) {
+                all_agree = false;
+            }
+        }
+    }
+    std::cout << "\nAfter live +40k spike at hour h5:\n";
+    std::cout << "  new window [3, 9) sum = " << seg_sum.query(3, 9) << "k\n";
+    std::cout << "  seg_sum == bit_sum across all 78 subintervals? " << std::boolalpha << all_agree
+              << "\n\n";
+    std::cout << "Monoid laws decide the structure: Segment Tree for general\n"
+                 "monoids, Fenwick for groups + binary lifting, Sparse Table for O(1) idempotents.\n";
+}
+
+void demo_radix_telemetry()
+{
+    banner("High-throughput tick sort — O(n) LSD radix_sort vs std::stable_sort");
+
+    struct OrderTick {
+        double price_delta = 0.0;
+        std::uint32_t seq = 0;
+        int venue = 0;
+    };
+
+    constexpr std::size_t n = 120'000;
+    std::mt19937 rng{2026};
+    std::uniform_real_distribution<double> price_dist(-500.0, 500.0);
+
+    std::vector<OrderTick> ticks_radix;
+    ticks_radix.reserve(n);
+    for (std::size_t i = 0; i < n; ++i) {
+        // Quantize to cents so ties occur and exercise stability.
+        const double quantized = std::round(price_dist(rng) * 100.0) / 100.0;
+        ticks_radix.push_back(OrderTick{quantized, static_cast<std::uint32_t>(i),
+                                        static_cast<int>(i % 4)});
+    }
+    std::vector<OrderTick> ticks_std = ticks_radix;
+
+    auto t0 = std::chrono::steady_clock::now();
+    mt::radix_sort(ticks_radix, &OrderTick::price_delta);
+    auto t1 = std::chrono::steady_clock::now();
+    const auto radix_us = elapsed_us(t0, t1);
+
+    t0 = std::chrono::steady_clock::now();
+    std::stable_sort(ticks_std.begin(), ticks_std.end(),
+                     [](const OrderTick& a, const OrderTick& b) {
+                         return a.price_delta < b.price_delta;
+                     });
+    t1 = std::chrono::steady_clock::now();
+    const auto std_us = elapsed_us(t0, t1);
+
+    bool exact_match = true;
+    for (std::size_t i = 0; i < n; ++i) {
+        if (ticks_radix[i].price_delta != ticks_std[i].price_delta ||
+            ticks_radix[i].seq != ticks_std[i].seq) {
+            exact_match = false;
+            break;
+        }
+    }
+
+    std::cout << "Sorted " << n << " OrderTick records by signed IEEE-754 double projection\n\n";
+    std::cout << "  mt::radix_sort:   " << std::setw(7) << radix_us << " µs\n";
+    std::cout << "  std::stable_sort: " << std::setw(7) << std_us << " µs\n";
+    std::cout << "  exact stable match (price + original seq)? " << std::boolalpha << exact_match
+              << "\n\n";
+    std::cout << std::fixed << std::setprecision(2);
+    std::cout << "  lowest  tick: delta=" << ticks_radix.front().price_delta
+              << " (seq #" << ticks_radix.front().seq << ")\n";
+    std::cout << "  median  tick: delta=" << ticks_radix[n / 2].price_delta
+              << " (seq #" << ticks_radix[n / 2].seq << ")\n";
+    std::cout << "  highest tick: delta=" << ticks_radix.back().price_delta
+              << " (seq #" << ticks_radix.back().seq << ")\n\n";
+    std::cout << "Sign-bit and IEEE-754 order-preserving bit transforms let LSD\n"
+                 "radix_sort handle signed integers, doubles, and projections stably in O(n).\n";
+}
+
+void demo_log_analytics()
+{
+    banner("Distributed log analytics — k_way_merge, quickselect, gallop, edit_distance");
+
+    // 4 sorted timestamped latency shards from separate microservice replicas.
+    const std::vector<std::vector<int>> shards{
+        {101, 108, 119, 145, 210},
+        {102, 107, 130, 180, 225},
+        {104, 112, 128, 160},
+        {103, 115, 140, 195, 240},
+    };
+    const auto merged = mt::k_way_merge(shards);
+    std::cout << "Merged " << shards.size() << " sorted shards → " << merged.size()
+              << " global timestamps via O(N log K) k_way_merge\n";
+
+    // Exponential gallop_lower_bound excels when searching near the start of a stream.
+    constexpr int incident_ts = 115;
+    const auto hit = mt::gallop_lower_bound(merged.begin(), merged.end(), incident_ts);
+    std::cout << "gallop_lower_bound(" << incident_ts << ") → index "
+              << (hit - merged.begin()) << " (value=" << *hit << ")\n\n";
+
+    // Exact SLA percentiles in expected O(n) via quickselect_n (no full sort).
+    std::vector<int> latencies{18, 42, 12, 95, 27, 31, 210, 15, 48, 39,
+                               22, 64, 19, 88, 33, 51, 14, 72, 29, 130};
+    auto percentile = [&](double p) {
+        std::vector<int> copy = latencies;
+        const std::size_t k = static_cast<std::size_t>(p * static_cast<double>(copy.size() - 1));
+        return *mt::quickselect_n(copy.begin(), copy.size(), k);
+    };
+    std::cout << "SLA percentiles via O(n) quickselect_n (n=" << latencies.size() << "):\n";
+    std::cout << "  p50 = " << percentile(0.50) << " ms   p90 = " << percentile(0.90)
+              << " ms   p95 = " << percentile(0.95) << " ms\n\n";
+
+    // Feature-flag reconciliation with set_difference & set_symmetric_difference.
+    const std::vector<std::string> desired{"audit_v2", "canary", "dark_mode", "rate_limit"};
+    const std::vector<std::string> active{"canary", "legacy_auth", "rate_limit"};
+    const auto missing = mt::set_difference(desired, active);
+    const auto drift = mt::set_symmetric_difference(desired, active);
+    std::cout << "Feature-flag reconciliation:\n  missing on prod: ";
+    for (const auto& f : missing) {
+        std::cout << f << ' ';
+    }
+    std::cout << "\n  total drift:     ";
+    for (const auto& f : drift) {
+        std::cout << f << ' ';
+    }
+    std::cout << "\n\n";
+
+    // Single-pass uniform audit sample + Levenshtein CLI flag suggestion.
+    std::mt19937 rng{42};
+    const auto audit = mt::reservoir_sample(merged, 4, rng);
+    std::cout << "Uniform 4-event audit sample (Algorithm R): ";
+    for (int ts : audit) {
+        std::cout << ts << ' ';
+    }
+    std::cout << "\n";
+
+    const std::string_view typo = "--parralel";
+    const std::array<std::string_view, 4> flags{"--parallel", "--preset", "--profile", "--partial"};
+    std::string_view best_flag = flags[0];
+    std::size_t best_dist = mt::edit_distance(typo, best_flag);
+    for (std::string_view cand : flags) {
+        const std::size_t d = mt::edit_distance(typo, cand);
+        if (d < best_dist) {
+            best_dist = d;
+            best_flag = cand;
+        }
+    }
+    std::cout << "CLI typo \"" << typo << "\" → closest flag \"" << best_flag
+              << "\" (edit_distance=" << best_dist << ")\n\n";
+    std::cout << "K-way merge, counted quickselect, galloping search, set diffs,\n"
+                 "and edit distance compose directly on standard ranges.\n";
+}
+
+void demo_edge_cache()
+{
+    banner("API edge gateway — radix_trie routing + bloom_filter + lru_cache");
+
+    // 1. Compressed Radix Trie for HTTP route dispatch & prefix autocomplete.
+    mt::radix_trie<std::string> routes;
+    routes.insert("/api/v1/orders", "orders-svc");
+    routes.insert("/api/v1/orders/export", "export-worker");
+    routes.insert("/api/v1/users", "identity-svc");
+    routes.insert("/api/v1/users/sessions", "session-svc");
+    routes.insert("/api/v2/metrics", "telemetry-svc");
+
+    std::cout << "Radix Trie routes registered: " << routes.size() << "\n";
+    std::cout << "Autocomplete for prefix \"/api/v1/\":\n";
+    for (const auto& [path, svc] : routes.starts_with_prefix("/api/v1/")) {
+        std::cout << "  " << std::setw(24) << path << " → " << svc << "\n";
+    }
+
+    // 2. Bloom Filter guarding a cold database against unknown tenant keys.
+    auto filter = mt::bloom_filter<std::string>::with_rate(200, 0.01);
+    for (int i = 0; i < 120; ++i) {
+        filter.insert("tenant_" + std::to_string(i));
+    }
+    int blocked_unknowns = 0;
+    int false_positives = 0;
+    constexpr int unknown_probes = 500;
+    for (int i = 1000; i < 1000 + unknown_probes; ++i) {
+        if (filter.possibly_contains("tenant_" + std::to_string(i))) {
+            ++false_positives;
+        } else {
+            ++blocked_unknowns;
+        }
+    }
+    std::cout << "\nBloom filter (" << filter.bit_count() << " bits, k=" << filter.hash_count()
+              << " hashes, " << filter.set_bits_count() << " bits set):\n";
+    std::cout << "  rejected " << blocked_unknowns << " / " << unknown_probes
+              << " unknown lookups before hitting DB  (false positives=" << false_positives
+              << ", analytical p=" << std::fixed << std::setprecision(4)
+              << filter.estimated_false_positive_rate() << ")\n";
+
+    // 3. O(1) bounded LRU hot-response cache.
+    mt::lru_cache<std::string, int> cache(3);
+    const std::array<std::string_view, 7> requests{
+        "tenant_1", "tenant_2", "tenant_3", "tenant_1", "tenant_4", "tenant_2", "tenant_5",
+    };
+    std::cout << "\nBounded LRU cache (capacity=" << cache.capacity() << ") request trace:\n";
+    int latency_code = 100;
+    for (std::string_view key : requests) {
+        const std::string k(key);
+        if (const auto hit = cache.get(k); hit.has_value()) {
+            std::cout << "  GET " << k << "  → HIT  (payload=" << *hit << ", promoted to MRU)\n";
+        } else {
+            const auto evicted = cache.put(k, ++latency_code);
+            std::cout << "  GET " << k << "  → MISS (cached=" << latency_code;
+            if (evicted.has_value()) {
+                std::cout << ", evicted " << evicted->first;
+            }
+            std::cout << ")\n";
+        }
+    }
+    std::cout << "\nSummary: hits=" << cache.hits() << "  misses=" << cache.misses()
+              << "  evictions=" << cache.evictions() << "\n";
+    std::cout << "Radix Trie routes by shared prefix, Bloom blocks cold misses in\n"
+                 "O(k) bits, and LRU bounds hot memory with O(1) recency splicing.\n";
 }
 
 }  // namespace stlpp_examples
