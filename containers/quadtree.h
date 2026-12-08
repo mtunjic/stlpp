@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <cstddef>
 #include <memory>
 #include <numeric>
@@ -19,18 +20,18 @@ struct rect_2d {
     double x1 = 0;
     double y1 = 0;
 
-    [[nodiscard]] bool contains(point_2d p) const
+    [[nodiscard]] constexpr bool contains(point_2d p) const noexcept
     {
         return p.x >= x0 && p.x < x1 && p.y >= y0 && p.y < y1;
     }
 
-    [[nodiscard]] bool intersects(rect_2d o) const
+    [[nodiscard]] constexpr bool intersects(rect_2d o) const noexcept
     {
         return x0 < o.x1 && x1 > o.x0 && y0 < o.y1 && y1 > o.y0;
     }
 };
 
-/// Point quadtree. Nodes split at `capacity` points into four quadrants.
+/// Point quadtree. Nodes split at `capacity` points into four contiguous quadrants.
 ///
 /// Example:
 ///   mt::quadtree q({0, 0, 100, 100});
@@ -41,48 +42,48 @@ class quadtree {
 
     struct node {
         rect_2d box;
+        double mx = 0;
+        double my = 0;
         std::vector<point_2d> points;
-        std::unique_ptr<node> nw;
-        std::unique_ptr<node> ne;
-        std::unique_ptr<node> sw;
-        std::unique_ptr<node> se;
+        std::unique_ptr<std::array<node, 4>> children;  // 0: nw, 1: ne, 2: sw, 3: se
 
         explicit node(rect_2d b) : box(b) {}
 
-        [[nodiscard]] bool divided() const { return static_cast<bool>(nw); }
+        [[nodiscard]] bool divided() const noexcept { return static_cast<bool>(children); }
 
         bool divide()
         {
-            const double mx = std::midpoint(box.x0, box.x1);
-            const double my = std::midpoint(box.y0, box.y1);
-            if (!(box.x0 < mx && mx < box.x1 && box.y0 < my && my < box.y1)) {
+            const double mid_x = std::midpoint(box.x0, box.x1);
+            const double mid_y = std::midpoint(box.y0, box.y1);
+            if (!(box.x0 < mid_x && mid_x < box.x1 && box.y0 < mid_y && mid_y < box.y1)) {
                 return false;
             }
-            // Publish all four children together, including on allocation failure.
-            auto new_nw = std::make_unique<node>(rect_2d{box.x0, my, mx, box.y1});
-            auto new_ne = std::make_unique<node>(rect_2d{mx, my, box.x1, box.y1});
-            auto new_sw = std::make_unique<node>(rect_2d{box.x0, box.y0, mx, my});
-            auto new_se = std::make_unique<node>(rect_2d{mx, box.y0, box.x1, my});
-            nw = std::move(new_nw);
-            ne = std::move(new_ne);
-            sw = std::move(new_sw);
-            se = std::move(new_se);
+            children = std::make_unique<std::array<node, 4>>(std::array<node, 4>{
+                node{rect_2d{box.x0, mid_y, mid_x, box.y1}},
+                node{rect_2d{mid_x, mid_y, box.x1, box.y1}},
+                node{rect_2d{box.x0, box.y0, mid_x, mid_y}},
+                node{rect_2d{mid_x, box.y0, box.x1, mid_y}},
+            });
+            mx = mid_x;
+            my = mid_y;
             return true;
+        }
+
+        [[nodiscard]] std::size_t child_index(point_2d p) const noexcept
+        {
+            return (p.y < my ? std::size_t{2} : std::size_t{0}) +
+                   (p.x >= mx ? std::size_t{1} : std::size_t{0});
         }
     };
 
     std::unique_ptr<node> root_;
+    std::size_t size_ = 0;
 
     static bool insert_into(node& n, point_2d p)
     {
         if (!n.box.contains(p)) {
             return false;
         }
-        auto into_child = [&](point_2d q) {
-            return insert_into(*n.nw, q) || insert_into(*n.ne, q) || insert_into(*n.sw, q) ||
-                   insert_into(*n.se, q);
-        };
-
         if (!n.divided()) {
             if (n.points.size() < capacity) {
                 n.points.push_back(p);
@@ -95,7 +96,7 @@ class quadtree {
             // Keep existing points here. Queries visit both this node and its
             // children, and failed child insertion cannot duplicate old points.
         }
-        if (into_child(p)) {
+        if (insert_into((*n.children)[n.child_index(p)], p)) {
             return true;
         }
         n.points.push_back(p);
@@ -113,22 +114,50 @@ class quadtree {
             }
         }
         if (n.divided()) {
-            query_into(*n.nw, range, out);
-            query_into(*n.ne, range, out);
-            query_into(*n.sw, range, out);
-            query_into(*n.se, range, out);
+            for (const auto& child : *n.children) {
+                query_into(child, range, out);
+            }
         }
     }
 
 public:
     explicit quadtree(rect_2d bounds) : root_(std::make_unique<node>(bounds)) {}
 
-    bool insert(point_2d p) { return insert_into(*root_, p); }
+    quadtree(quadtree&& other) noexcept
+        : root_(std::move(other.root_)),
+          size_(std::exchange(other.size_, 0))
+    {}
+
+    quadtree& operator=(quadtree&& other) noexcept
+    {
+        if (this != &other) {
+            root_ = std::move(other.root_);
+            size_ = std::exchange(other.size_, 0);
+        }
+        return *this;
+    }
+
+    [[nodiscard]] std::size_t size() const noexcept { return size_; }
+    [[nodiscard]] bool empty() const noexcept { return size_ == 0; }
+
+    bool insert(point_2d p)
+    {
+        if (!root_) {
+            return false;
+        }
+        if (insert_into(*root_, p)) {
+            ++size_;
+            return true;
+        }
+        return false;
+    }
 
     [[nodiscard]] std::vector<point_2d> query(rect_2d range) const
     {
         std::vector<point_2d> out;
-        query_into(*root_, range, out);
+        if (root_) {
+            query_into(*root_, range, out);
+        }
         return out;
     }
 };

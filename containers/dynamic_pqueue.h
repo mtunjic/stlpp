@@ -27,7 +27,7 @@ class dynamic_pqueue {
     std::vector<node> heap_;
     std::vector<std::size_t> where_;  // handle -> heap index, or npos
     std::vector<std::size_t> free_;
-    Compare less_{};
+    [[no_unique_address]] Compare less_{};
 
     static constexpr std::size_t npos = static_cast<std::size_t>(-1);
 
@@ -38,43 +38,79 @@ class dynamic_pqueue {
         where_[heap_[j].handle] = j;
     }
 
-    void sift_up(std::size_t i)
+    bool sift_up(std::size_t i)
     {
-        while (i > 0) {
-            const std::size_t p = (i - 1) / 2;
-            if (!less_(heap_[p].value, heap_[i].value)) {
+        if (i == 0) {
+            return false;
+        }
+        std::size_t p = (i - 1) / 2;
+        if (!std::invoke(less_, heap_[p].value, heap_[i].value)) {
+            return false;
+        }
+        node moving = std::move(heap_[i]);
+        do {
+            heap_[i] = std::move(heap_[p]);
+            where_[heap_[i].handle] = i;
+            i = p;
+            if (i == 0) {
                 break;
             }
-            swap_nodes(i, p);
-            i = p;
-        }
+            p = (i - 1) / 2;
+        } while (std::invoke(less_, heap_[p].value, moving.value));
+        heap_[i] = std::move(moving);
+        where_[heap_[i].handle] = i;
+        return true;
     }
 
     void sift_down(std::size_t i)
     {
+        const std::size_t n = heap_.size();
+        const std::size_t l0 = 2 * i + 1;
+        if (l0 >= n) {
+            return;
+        }
+        std::size_t best = l0;
+        if (l0 + 1 < n && std::invoke(less_, heap_[l0].value, heap_[l0 + 1].value)) {
+            best = l0 + 1;
+        }
+        if (!std::invoke(less_, heap_[i].value, heap_[best].value)) {
+            return;
+        }
+        node moving = std::move(heap_[i]);
         for (;;) {
-            std::size_t best = i;
+            heap_[i] = std::move(heap_[best]);
+            where_[heap_[i].handle] = i;
+            i = best;
             const std::size_t l = 2 * i + 1;
-            const std::size_t r = l + 1;
-            if (l < heap_.size() && less_(heap_[best].value, heap_[l].value)) {
-                best = l;
-            }
-            if (r < heap_.size() && less_(heap_[best].value, heap_[r].value)) {
-                best = r;
-            }
-            if (best == i) {
+            if (l >= n) {
                 break;
             }
-            swap_nodes(i, best);
-            i = best;
+            best = l;
+            if (l + 1 < n && std::invoke(less_, heap_[l].value, heap_[l + 1].value)) {
+                best = l + 1;
+            }
+            if (!std::invoke(less_, moving.value, heap_[best].value)) {
+                break;
+            }
         }
+        heap_[i] = std::move(moving);
+        where_[heap_[i].handle] = i;
     }
 
 public:
     using handle = std::size_t;
 
-    [[nodiscard]] bool empty() const { return heap_.empty(); }
-    [[nodiscard]] std::size_t size() const { return heap_.size(); }
+    dynamic_pqueue() = default;
+    explicit dynamic_pqueue(Compare comp) : less_(std::move(comp)) {}
+
+    [[nodiscard]] bool empty() const noexcept { return heap_.empty(); }
+    [[nodiscard]] std::size_t size() const noexcept { return heap_.size(); }
+
+    void reserve(std::size_t n)
+    {
+        heap_.reserve(n);
+        where_.reserve(n);
+    }
 
     handle push(T value)
     {
@@ -94,7 +130,7 @@ public:
                 throw;
             }
         }
-        sift_up(heap_.size() - 1);
+        (void)sift_up(heap_.size() - 1);
         return h;
     }
 
@@ -131,7 +167,10 @@ public:
         }
     }
 
-    [[nodiscard]] bool contains(handle h) const { return h < where_.size() && where_[h] != npos; }
+    [[nodiscard]] bool contains(handle h) const noexcept
+    {
+        return h < where_.size() && where_[h] != npos;
+    }
 
     void update(handle h, T value)
     {
@@ -140,8 +179,9 @@ public:
         }
         const std::size_t i = where_[h];
         heap_[i].value = std::move(value);
-        sift_up(i);
-        sift_down(i);
+        if (!sift_up(i)) {
+            sift_down(i);
+        }
     }
 };
 

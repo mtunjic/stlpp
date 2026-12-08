@@ -22,58 +22,61 @@ class btree_coord {
     btree_node<T>* p_ = nullptr;
 
 public:
-    btree_coord() = default;
-    explicit btree_coord(btree_node<T>* p) : p_(p) {}
+    constexpr btree_coord() = default;
+    constexpr explicit btree_coord(btree_node<T>* p) noexcept : p_(p) {}
 
-    [[nodiscard]] btree_node<T>* ptr() const { return p_; }
+    [[nodiscard]] constexpr btree_node<T>* ptr() const noexcept { return p_; }
 
-    friend bool operator==(btree_coord a, btree_coord b) { return a.p_ == b.p_; }
+    friend constexpr bool operator==(btree_coord a, btree_coord b) noexcept
+    {
+        return a.p_ == b.p_;
+    }
 };
 
 template <typename T>
-[[nodiscard]] constexpr bool empty(btree_coord<T> c)
+[[nodiscard]] constexpr bool empty(btree_coord<T> c) noexcept
 {
     return c.ptr() == nullptr;
 }
 
 template <typename T>
-[[nodiscard]] btree_coord<T> left_successor(btree_coord<T> c)
+[[nodiscard]] constexpr btree_coord<T> left_successor(btree_coord<T> c) noexcept
 {
     return btree_coord<T>{c.ptr()->left};
 }
 
 template <typename T>
-[[nodiscard]] btree_coord<T> right_successor(btree_coord<T> c)
+[[nodiscard]] constexpr btree_coord<T> right_successor(btree_coord<T> c) noexcept
 {
     return btree_coord<T>{c.ptr()->right};
 }
 
 template <typename T>
-[[nodiscard]] bool has_left_successor(btree_coord<T> c)
+[[nodiscard]] constexpr bool has_left_successor(btree_coord<T> c) noexcept
 {
     return !empty(left_successor(c));
 }
 
 template <typename T>
-[[nodiscard]] bool has_right_successor(btree_coord<T> c)
+[[nodiscard]] constexpr bool has_right_successor(btree_coord<T> c) noexcept
 {
     return !empty(right_successor(c));
 }
 
 template <typename T>
-[[nodiscard]] const T& source(btree_coord<T> c)
+[[nodiscard]] constexpr const T& source(btree_coord<T> c) noexcept
 {
     return c.ptr()->value;
 }
 
 template <typename T>
-[[nodiscard]] T& sink(btree_coord<T> c)
+[[nodiscard]] constexpr T& sink(btree_coord<T> c) noexcept
 {
     return c.ptr()->value;
 }
 
 template <typename T>
-void set_left_successor(btree_coord<T> c, btree_coord<T> child)
+constexpr void set_left_successor(btree_coord<T> c, btree_coord<T> child) noexcept
 {
     c.ptr()->left = child.ptr();
     if (child.ptr() != nullptr) {
@@ -82,7 +85,7 @@ void set_left_successor(btree_coord<T> c, btree_coord<T> child)
 }
 
 template <typename T>
-void set_right_successor(btree_coord<T> c, btree_coord<T> child)
+constexpr void set_right_successor(btree_coord<T> c, btree_coord<T> child) noexcept
 {
     c.ptr()->right = child.ptr();
     if (child.ptr() != nullptr) {
@@ -91,27 +94,33 @@ void set_right_successor(btree_coord<T> c, btree_coord<T> child)
 }
 
 template <typename T>
-[[nodiscard]] bool has_predecessor(btree_coord<T> c)
+[[nodiscard]] constexpr bool has_predecessor(btree_coord<T> c) noexcept
 {
     return c.ptr() != nullptr && c.ptr()->parent != nullptr;
 }
 
 template <typename T>
-[[nodiscard]] btree_coord<T> predecessor(btree_coord<T> c)
+[[nodiscard]] constexpr btree_coord<T> predecessor(btree_coord<T> c) noexcept
 {
     return btree_coord<T>{c.ptr()->parent};
 }
 
 template <typename T>
-[[nodiscard]] bool is_left_successor(btree_coord<T> j)
+[[nodiscard]] constexpr bool is_left_successor(btree_coord<T> j) noexcept
 {
+    if (!has_predecessor(j)) {
+        return false;
+    }
     const auto i = predecessor(j);
     return has_left_successor(i) && left_successor(i) == j;
 }
 
 template <typename T>
-[[nodiscard]] bool is_right_successor(btree_coord<T> j)
+[[nodiscard]] constexpr bool is_right_successor(btree_coord<T> j) noexcept
 {
+    if (!has_predecessor(j)) {
+        return false;
+    }
     const auto i = predecessor(j);
     return has_right_successor(i) && right_successor(i) == j;
 }
@@ -133,6 +142,7 @@ public:
         : nodes_(other.nodes_)
     {
         std::unordered_map<const btree_node<T>*, btree_node<T>*> copies;
+        copies.reserve(nodes_.size());
         for (std::size_t i = 0; i < nodes_.size(); ++i) {
             copies.emplace(&other.nodes_[i], &nodes_[i]);
         }
@@ -145,9 +155,12 @@ public:
         root_ = rebind(other.root_);
     }
 
-    btree(btree&& other) : btree() { swap(other); }
+    btree(btree&& other) noexcept
+        : nodes_(std::move(other.nodes_)),
+          root_(std::exchange(other.root_, nullptr))
+    {}
 
-    btree& operator=(btree other)
+    btree& operator=(btree other) noexcept
     {
         swap(other);
         return *this;
@@ -159,7 +172,7 @@ public:
         std::swap(root_, other.root_);
     }
 
-    [[nodiscard]] coord root() const { return coord{root_}; }
+    [[nodiscard]] coord root() const noexcept { return coord{root_}; }
 
     coord set_root(T value)
     {
@@ -172,7 +185,6 @@ public:
     {
         nodes_.push_back(btree_node<T>{std::move(value)});
         auto* n = &nodes_.back();
-        n->parent = parent.ptr();
         set_left_successor(parent, coord{n});
         return coord{n};
     }
@@ -181,12 +193,12 @@ public:
     {
         nodes_.push_back(btree_node<T>{std::move(value)});
         auto* n = &nodes_.back();
-        n->parent = parent.ptr();
         set_right_successor(parent, coord{n});
         return coord{n};
     }
 
-    [[nodiscard]] std::size_t size() const { return nodes_.size(); }
+    [[nodiscard]] std::size_t size() const noexcept { return nodes_.size(); }
+    [[nodiscard]] bool empty() const noexcept { return nodes_.empty(); }
 };
 
 }  // namespace mt

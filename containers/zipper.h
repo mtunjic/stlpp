@@ -36,9 +36,13 @@ public:
         }
     }
 
-    [[nodiscard]] bool empty() const { return !focus_; }
-    [[nodiscard]] bool at_left() const { return left_.empty(); }
-    [[nodiscard]] bool at_right() const { return right_.empty(); }
+    [[nodiscard]] bool empty() const noexcept { return !focus_; }
+    [[nodiscard]] std::size_t size() const noexcept
+    {
+        return left_.size() + (focus_ ? std::size_t{1} : std::size_t{0}) + right_.size();
+    }
+    [[nodiscard]] bool at_left() const noexcept { return left_.empty(); }
+    [[nodiscard]] bool at_right() const noexcept { return right_.empty(); }
 
     [[nodiscard]] T& focus()
     {
@@ -108,6 +112,7 @@ public:
     [[nodiscard]] std::vector<T> to_vector() const
     {
         std::vector<T> out;
+        out.reserve(size());
         out.insert(out.end(), left_.begin(), left_.end());
         if (focus_) {
             out.push_back(*focus_);

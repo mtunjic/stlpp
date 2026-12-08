@@ -27,7 +27,8 @@ class ring_buffer {
         if (cap == 0) {
             throw std::out_of_range("ring_buffer::index");
         }
-        return (head_ + i) % cap;
+        const std::size_t rem = cap - head_;
+        return i < rem ? head_ + i : i - rem;
     }
 
 public:
@@ -51,10 +52,16 @@ public:
         return *this;
     }
 
-    [[nodiscard]] std::size_t capacity() const { return buf_.size(); }
-    [[nodiscard]] std::size_t size() const { return size_; }
-    [[nodiscard]] bool empty() const { return size_ == 0; }
-    [[nodiscard]] bool full() const { return size_ == buf_.size(); }
+    [[nodiscard]] std::size_t capacity() const noexcept { return buf_.size(); }
+    [[nodiscard]] std::size_t size() const noexcept { return size_; }
+    [[nodiscard]] bool empty() const noexcept { return size_ == 0; }
+    [[nodiscard]] bool full() const noexcept { return size_ == buf_.size(); }
+
+    void clear() noexcept
+    {
+        head_ = 0;
+        size_ = 0;
+    }
 
     bool try_push(T value)
     {
@@ -72,9 +79,41 @@ public:
             return std::nullopt;
         }
         T value = std::move(buf_[head_]);
-        head_ = (head_ + 1) % buf_.size();
+        if (++head_ == buf_.size()) {
+            head_ = 0;
+        }
         --size_;
         return value;
+    }
+
+    [[nodiscard]] T& front()
+    {
+        if (empty()) {
+            throw std::out_of_range("ring_buffer::front");
+        }
+        return buf_[head_];
+    }
+    [[nodiscard]] const T& front() const
+    {
+        if (empty()) {
+            throw std::out_of_range("ring_buffer::front");
+        }
+        return buf_[head_];
+    }
+
+    [[nodiscard]] T& back()
+    {
+        if (empty()) {
+            throw std::out_of_range("ring_buffer::back");
+        }
+        return buf_[index(size_ - 1)];
+    }
+    [[nodiscard]] const T& back() const
+    {
+        if (empty()) {
+            throw std::out_of_range("ring_buffer::back");
+        }
+        return buf_[index(size_ - 1)];
     }
 
     [[nodiscard]] T& operator[](std::size_t i)

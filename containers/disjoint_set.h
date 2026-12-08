@@ -1,14 +1,14 @@
 #pragma once
 
 #include <cstddef>
-#include <numeric>
+#include <cstdint>
 #include <stdexcept>
 #include <utility>
 #include <vector>
 
 namespace mt {
 
-/// Union-find with union by rank and path compression.
+/// Union-find with union by rank and single-pass path halving.
 ///
 /// Example:
 ///   mt::disjoint_set ds(3);
@@ -16,62 +16,71 @@ namespace mt {
 ///   ds.connected(0, 1);  // true
 ///   ds.connected(0, 2);  // false
 class disjoint_set {
-    std::vector<std::size_t> parent_;
-    std::vector<std::size_t> rank_;
-    std::vector<std::size_t> size_;
+    struct node {
+        std::size_t parent = 0;
+        std::size_t size = 1;
+        std::uint8_t rank = 0;
+    };
+
+    std::vector<node> nodes_;
     std::size_t components_ = 0;
 
 public:
-    explicit disjoint_set(std::size_t n) : parent_(n), rank_(n, 0), size_(n, 1), components_(n)
+    constexpr explicit disjoint_set(std::size_t n) : nodes_(n), components_(n)
     {
-        std::iota(parent_.begin(), parent_.end(), 0);
+        for (std::size_t i = 0; i < n; ++i) {
+            nodes_[i].parent = i;
+        }
     }
 
-    [[nodiscard]] std::size_t size() const { return parent_.size(); }
-    [[nodiscard]] std::size_t components() const { return components_; }
+    [[nodiscard]] constexpr std::size_t size() const noexcept { return nodes_.size(); }
+    [[nodiscard]] constexpr bool empty() const noexcept { return nodes_.empty(); }
+    [[nodiscard]] constexpr std::size_t components() const noexcept { return components_; }
 
-    std::size_t find(std::size_t x)
+    constexpr std::size_t find(std::size_t x)
     {
         check(x);
-        std::size_t r = x;
-        while (parent_[r] != r) {
-            r = parent_[r];
+        while (nodes_[x].parent != x) {
+            const std::size_t p = nodes_[x].parent;
+            nodes_[x].parent = nodes_[p].parent;
+            x = nodes_[x].parent;
         }
-        while (parent_[x] != x) {
-            const std::size_t next = parent_[x];
-            parent_[x] = r;
-            x = next;
-        }
-        return r;
+        return x;
     }
 
-    bool unite(std::size_t a, std::size_t b)
+    constexpr bool unite(std::size_t a, std::size_t b)
     {
         a = find(a);
         b = find(b);
         if (a == b) {
             return false;
         }
-        if (rank_[a] < rank_[b]) {
+        if (nodes_[a].rank < nodes_[b].rank) {
             std::swap(a, b);
         }
-        parent_[b] = a;
-        size_[a] += size_[b];
-        if (rank_[a] == rank_[b]) {
-            ++rank_[a];
+        nodes_[b].parent = a;
+        nodes_[a].size += nodes_[b].size;
+        if (nodes_[a].rank == nodes_[b].rank) {
+            ++nodes_[a].rank;
         }
         --components_;
         return true;
     }
 
-    [[nodiscard]] bool connected(std::size_t a, std::size_t b) { return find(a) == find(b); }
+    [[nodiscard]] constexpr bool connected(std::size_t a, std::size_t b)
+    {
+        return find(a) == find(b);
+    }
 
-    [[nodiscard]] std::size_t component_size(std::size_t x) { return size_[find(x)]; }
+    [[nodiscard]] constexpr std::size_t component_size(std::size_t x)
+    {
+        return nodes_[find(x)].size;
+    }
 
 private:
-    void check(std::size_t x) const
+    constexpr void check(std::size_t x) const
     {
-        if (x >= parent_.size()) {
+        if (x >= nodes_.size()) {
             throw std::out_of_range("disjoint_set index");
         }
     }

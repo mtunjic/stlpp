@@ -34,16 +34,47 @@ public:
         }
     }
 
-    [[nodiscard]] std::size_t size() const { return cells_.size(); }
-    [[nodiscard]] std::size_t position() const { return head_; }
+    tape(const tape&) = default;
+    tape& operator=(const tape&) = default;
+
+    tape(tape&& other) noexcept
+        : cells_(std::move(other.cells_)),
+          head_(std::exchange(other.head_, 0))
+    {}
+
+    tape& operator=(tape&& other) noexcept
+    {
+        if (this != &other) {
+            cells_ = std::move(other.cells_);
+            head_ = std::exchange(other.head_, 0);
+        }
+        return *this;
+    }
+
+    [[nodiscard]] std::size_t size() const noexcept { return cells_.size(); }
+    [[nodiscard]] bool empty() const noexcept { return cells_.empty(); }
+    [[nodiscard]] std::size_t position() const noexcept { return head_; }
 
     [[nodiscard]] T& read() { return cells_[head_]; }
     [[nodiscard]] const T& read() const { return cells_[head_]; }
 
-    void write(T value) { cells_[head_] = std::move(value); }
+    void write(T value)
+    {
+        if (cells_.empty()) {
+            cells_.emplace_back(std::move(value));
+            head_ = 0;
+            return;
+        }
+        cells_[head_] = std::move(value);
+    }
 
     void right()
     {
+        if (cells_.empty()) {
+            cells_.emplace_back();
+            head_ = 0;
+            return;
+        }
         if (head_ + 1 == cells_.size()) {
             cells_.emplace_back();
         }
@@ -52,6 +83,11 @@ public:
 
     void left()
     {
+        if (cells_.empty()) {
+            cells_.emplace_front();
+            head_ = 0;
+            return;
+        }
         if (head_ == 0) {
             cells_.emplace_front();
         } else {
@@ -59,10 +95,10 @@ public:
         }
     }
 
-    [[nodiscard]] iterator begin() { return cells_.begin(); }
-    [[nodiscard]] iterator end() { return cells_.end(); }
-    [[nodiscard]] const_iterator begin() const { return cells_.begin(); }
-    [[nodiscard]] const_iterator end() const { return cells_.end(); }
+    [[nodiscard]] iterator begin() noexcept { return cells_.begin(); }
+    [[nodiscard]] iterator end() noexcept { return cells_.end(); }
+    [[nodiscard]] const_iterator begin() const noexcept { return cells_.begin(); }
+    [[nodiscard]] const_iterator end() const noexcept { return cells_.end(); }
 };
 
 }  // namespace mt
