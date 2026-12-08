@@ -25,7 +25,7 @@ target_include_directories(stlpp INTERFACE
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/containers>
     $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
     $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}/stlpp>)
-target_compile_features(stlpp INTERFACE cxx_std_20)
+target_compile_features(stlpp INTERFACE cxx_std_23)
 
 set(THREADS_PREFER_PTHREAD_FLAG ON)
 find_package(Threads REQUIRED)

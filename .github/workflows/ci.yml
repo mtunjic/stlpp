@@ -54,7 +54,7 @@ jobs:
       - name: Create profile
         run: conan profile detect --force
       - name: Create and test package
-        run: conan create . --build=missing -s compiler.cppstd=20
+        run: conan create . --build=missing -s compiler.cppstd=23
 
   vcpkg:
     name: vcpkg overlay port
