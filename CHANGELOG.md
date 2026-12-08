@@ -1,6 +1,14 @@
 # Changelog
 
-## Unreleased
+## 0.3.0
+
+### Changed & Improved
+
+- Upgrade build, Conan, and CI targets to C++23 with broad `constexpr` support across algorithms, containers, iterators, and string/vector extensions.
+- Add C++23 multidimensional subscripting (`operator[](r, c)` / `operator[](i, j, k)`) to `vector_2d`, `grid`, and `vector_3d`, plus `std::string::contains` and `if consteval` usage.
+- Fix edge cases and UB across `extended_gcd`, `iterate_n`, `unzip`, `merge_n_adaptive` (zero/small buffer), `partial_bucketsort`, `btree` successor checks, `quadtree`/`tape`/`counting_output_iterator` moved-from states, `vector_3d::extent`, `numeric_range` inverted bounds, `unfold_iterator` equality, and `fast_erase`.
+- Optimize hot paths: AVL-balanced persistent `rope` with iterative flattening, power-of-two bitmasked `htable` with tombstone-purging rehash and nothrow-move growth, packed single-vector `disjoint_set` with path halving, O(N) `gsub`, zero-allocation `count_digits`/`count_letters`, `std::from_chars`/`std::to_chars` numeric conversions, cooperative early-exit `pfind`, and zero-overhead lvalue `flatten_iterator`.
+- Add C++23 `constexpr` and audit regression tests.
 
 ### Fixed — 2026-09-22
 
