@@ -3,8 +3,10 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <forward_list>
 #include <limits>
 #include <memory>
+#include <numeric>
 #include <ranges>
 #include <sstream>
 #include <stdexcept>
@@ -141,7 +143,7 @@ struct ThrowingCopy {
         if (fail)
             throw std::runtime_error("copy");
     }
-    ThrowingCopy(ThrowingCopy&&) = default;
+    ThrowingCopy(ThrowingCopy&& other) : value(other.value) {}
     ThrowingCopy& operator=(const ThrowingCopy&) = default;
     ThrowingCopy& operator=(ThrowingCopy&&) = default;
 };
@@ -397,6 +399,445 @@ TEST(AuditRegression, MapAcceptsMutableCallables)
     std::vector<int> input(5000, 3);
     const auto result = mt::map(input, [factor = 2](int n) mutable { return n * factor; });
     EXPECT_EQ(result, std::vector<int>(5000, 6));
+}
+
+struct NothrowMoveThrowingCopy {
+    int value;
+    explicit NothrowMoveThrowingCopy(int v) noexcept : value(v) {}
+    NothrowMoveThrowingCopy(const NothrowMoveThrowingCopy&)
+    {
+        throw std::runtime_error("unexpected copy");
+    }
+    NothrowMoveThrowingCopy(NothrowMoveThrowingCopy&&) noexcept = default;
+    NothrowMoveThrowingCopy& operator=(const NothrowMoveThrowingCopy&) = delete;
+    NothrowMoveThrowingCopy& operator=(NothrowMoveThrowingCopy&&) noexcept = default;
+};
+
+TEST(AuditRegression, HashTableMovesNothrowTypesOnRehash)
+{
+    mt::htable<int, NothrowMoveThrowingCopy> table;
+    for (int i = 0; i < 64; ++i) {
+        EXPECT_TRUE(table.insert(i, NothrowMoveThrowingCopy{i * 3}));
+    }
+    EXPECT_EQ(table.size(), 64u);
+    for (int i = 0; i < 64; ++i) {
+        ASSERT_NE(table.find(i), nullptr);
+        EXPECT_EQ(table.find(i)->value, i * 3);
+    }
+}
+
+TEST(AuditRegression, ConstexprAlgorithmsAndContainers)
+{
+    static_assert(mt::stein_gcd(48, 18) == 6);
+    constexpr auto eg = mt::extended_gcd(48, 18);
+    static_assert(std::get<0>(eg) == 6 && 48 * std::get<1>(eg) + 18 * std::get<2>(eg) == 6);
+    static_assert(mt::digit_sum(12345) == 15);
+    static_assert(mt::digit_sum("a1b2c3") == 6);
+    static_assert(mt::contains("hello", "ell"));
+    static_assert(mt::contains("hello", 'o'));
+    static_assert(mt::numeric_range(10, 5).empty());
+    static_assert(mt::numeric_range(10, 5).size() == 0);
+    static_assert(mt::numeric_range(2, 6).size() == 4);
+
+    constexpr auto sorted_ok = [] {
+        std::array<int, 6> a{5, 2, 4, 1, 6, 3};
+        mt::binary_insertion_sort_n(a.begin(), a.size());
+        return a == std::array<int, 6>{1, 2, 3, 4, 5, 6};
+    }();
+    static_assert(sorted_ok);
+
+    constexpr auto merge_ok = [] {
+        std::array<int, 6> a{1, 4, 6, 2, 3, 5};
+        std::array<int, 2> buf{};
+        if (mt::merge_n_adaptive(a.begin(), 3, a.begin() + 3, 3, buf.begin(), 0) != a.end()) {
+            return false;
+        }
+        if (a != std::array<int, 6>{1, 2, 3, 4, 5, 6}) {
+            return false;
+        }
+        std::array<int, 6> b{1, 4, 6, 2, 3, 5};
+        if (mt::merge_n_adaptive(b.begin(), 3, b.begin() + 3, 3, buf.begin(), 2) != b.end()) {
+            return false;
+        }
+        return b == std::array<int, 6>{1, 2, 3, 4, 5, 6};
+    }();
+    static_assert(merge_ok);
+
+    constexpr auto reverse_and_er_ok = [] {
+        std::array<int, 5> a{1, 2, 2, 3, 4};
+        auto [lo, hi] = mt::equal_range_n(a.begin(), 5, 2);
+        if (lo - a.begin() != 1 || hi - a.begin() != 3) {
+            return false;
+        }
+        mt::reverse_n(a.begin(), 5);
+        return a == std::array<int, 5>{4, 3, 2, 2, 1};
+    }();
+    static_assert(reverse_and_er_ok);
+
+    constexpr auto dsu_and_nd_ok = [] {
+        mt::disjoint_set dsu(4);
+        dsu.unite(0, 2);
+        dsu.unite(2, 3);
+        if (!dsu.connected(0, 3) || dsu.connected(0, 1)) {
+            return false;
+        }
+        mt::vector_2d<int> m(2, 3, 0);
+#if defined(__cpp_multidimensional_subscript) && __cpp_multidimensional_subscript >= 202110L
+        m[1, 2] = 7;
+        if (m[1, 2] != 7) {
+            return false;
+        }
+#else
+        m(1, 2) = 7;
+        if (m(1, 2) != 7) {
+            return false;
+        }
+#endif
+        mt::vector_3d<int> v3(2, 2, 2, 0);
+#if defined(__cpp_multidimensional_subscript) && __cpp_multidimensional_subscript >= 202110L
+        v3[1, 0, 1] = 9;
+        if (v3[1, 0, 1] != 9) {
+            return false;
+        }
+#else
+        v3(1, 0, 1) = 9;
+        if (v3(1, 0, 1) != 9) {
+            return false;
+        }
+#endif
+        std::array<int, 4> arr{10, 20, 30, 40};
+        mt::array_slice<const int> sl(arr.data(), arr.size());
+        return sl.size() == 4 && sl.back() == 40;
+    }();
+    static_assert(dsu_and_nd_ok);
+
+    constexpr auto str_ok = [] {
+        std::string s = "aa ba";
+        mt::gsub(s, "a", "x");
+        return s == "xx bx" && mt::matches("hello", "ell") == std::vector<std::size_t>{1};
+    }();
+    static_assert(str_ok);
+    EXPECT_TRUE(str_ok);
+}
+
+TEST(AuditRegression, ExtendedGcdHandlesNegativeInputs)
+{
+    for (int a : {-48, -18, -7, 0, 7, 18, 48}) {
+        for (int b : {-48, -18, -7, 0, 7, 18, 48}) {
+            const auto [g, x, y] = mt::extended_gcd(a, b);
+            EXPECT_GE(g, 0);
+            EXPECT_EQ(g, std::gcd(a, b));
+            EXPECT_EQ(a * x + b * y, g);
+        }
+    }
+}
+
+TEST(AuditRegression, IterateNDoesNotOverInvoke)
+{
+    int calls = 0;
+    auto inc = [&](int x) {
+        ++calls;
+        return x + 1;
+    };
+    EXPECT_EQ(mt::iterate_n(0, 10, inc), std::vector<int>{});
+    EXPECT_EQ(calls, 0);
+    EXPECT_EQ(mt::iterate_n(1, 10, inc), (std::vector<int>{10}));
+    EXPECT_EQ(calls, 0);
+    EXPECT_EQ(mt::iterate_n(5, 10, inc), (std::vector<int>{10, 11, 12, 13, 14}));
+    EXPECT_EQ(calls, 4);
+}
+
+struct SinglePassPairIter {
+    using iterator_concept = std::input_iterator_tag;
+    using iterator_category = std::input_iterator_tag;
+    using value_type = std::pair<int, int>;
+    using difference_type = std::ptrdiff_t;
+
+    const std::vector<value_type>* data = nullptr;
+    std::size_t idx = 0;
+    std::vector<int>* deref_counts = nullptr;
+
+    value_type operator*() const
+    {
+        ++(*deref_counts)[idx];
+        return (*data)[idx];
+    }
+    SinglePassPairIter& operator++()
+    {
+        ++idx;
+        return *this;
+    }
+    SinglePassPairIter operator++(int)
+    {
+        auto tmp = *this;
+        ++*this;
+        return tmp;
+    }
+    friend bool operator==(const SinglePassPairIter& a, const SinglePassPairIter& b)
+    {
+        return a.idx == b.idx;
+    }
+};
+
+TEST(AuditRegression, UnzipReadsInputIteratorOnce)
+{
+    const std::vector<std::pair<int, int>> pairs{{1, 10}, {2, 20}, {3, 30}};
+    std::vector<int> counts(pairs.size(), 0);
+    SinglePassPairIter first{&pairs, 0, &counts};
+    SinglePassPairIter last{&pairs, pairs.size(), &counts};
+    std::vector<int> xs(3), ys(3);
+    auto [ox, oy] = mt::unzip(first, last, xs.begin(), ys.begin());
+    EXPECT_EQ(ox, xs.end());
+    EXPECT_EQ(oy, ys.end());
+    EXPECT_EQ(xs, (std::vector<int>{1, 2, 3}));
+    EXPECT_EQ(ys, (std::vector<int>{10, 20, 30}));
+    EXPECT_EQ(counts, (std::vector<int>{1, 1, 1}));
+}
+
+TEST(AuditRegression, MergeNAdaptiveZeroSmallBufferAndForwardList)
+{
+    using Item = std::pair<int, int>;
+    auto by_key = [](const Item& a, const Item& b) { return a.first < b.first; };
+    for (int n0 : {0, 1, 2, 5, 11}) {
+        for (int n1 : {0, 1, 3, 7, 13}) {
+            std::vector<Item> base;
+            for (int i = 0; i < n0; ++i)
+                base.emplace_back((i * 3) % 7, i);
+            std::stable_sort(base.begin(), base.end(), by_key);
+            std::vector<Item> right;
+            for (int i = 0; i < n1; ++i)
+                right.emplace_back((i * 5 + 1) % 7, 100 + i);
+            std::stable_sort(right.begin(), right.end(), by_key);
+            base.insert(base.end(), right.begin(), right.end());
+
+            auto expected = base;
+            std::inplace_merge(expected.begin(), expected.begin() + n0, expected.end(), by_key);
+
+            for (int n_buf : {0, 1, 2, 4, 20}) {
+                auto actual = base;
+                std::vector<Item> buf(static_cast<std::size_t>(std::max(1, n_buf)));
+                auto end_it = mt::merge_n_adaptive(actual.begin(), n0, actual.begin() + n0, n1,
+                                                   buf.begin(), n_buf, by_key);
+                EXPECT_EQ(end_it, actual.end());
+                EXPECT_EQ(actual, expected);
+            }
+
+            std::forward_list<Item> fl(base.begin(), base.end());
+            auto mid = std::next(fl.begin(), n0);
+            std::vector<Item> buf(2);
+            auto fl_end = mt::merge_n_adaptive(fl.begin(), n0, mid, n1, buf.begin(), 0, by_key);
+            EXPECT_EQ(fl_end, fl.end());
+            EXPECT_EQ(std::vector<Item>(fl.begin(), fl.end()), expected);
+        }
+    }
+}
+
+TEST(AuditRegression, RopeBalancedUnderSequentialAppends)
+{
+    mt::rope r;
+    mt::rope snapshot;
+    for (int i = 0; i < 20000; ++i) {
+        r.append("ab");
+        if (i == 9) {
+            snapshot = r;
+        }
+    }
+    EXPECT_EQ(r.size(), 40000u);
+    EXPECT_LT(r.height(), 64u);
+    EXPECT_EQ(r[0], 'a');
+    EXPECT_EQ(r[39999], 'b');
+    const std::string flat = r.to_string();
+    EXPECT_EQ(flat.size(), 40000u);
+    EXPECT_EQ(flat.substr(0, 6), "ababab");
+    EXPECT_EQ(snapshot.size(), 20u);
+    EXPECT_EQ(snapshot.to_string(), "abababababababababab");
+}
+
+TEST(AuditRegression, HashTableTombstoneChurnClearReserve)
+{
+    mt::htable<int, int> table;
+    table.reserve(32);
+    for (int i = 0; i < 10000; ++i) {
+        ASSERT_TRUE(table.insert(i, i * 2));
+        ASSERT_NE(table.find(i), nullptr);
+        EXPECT_EQ(*table.find(i), i * 2);
+        ASSERT_TRUE(table.erase(i));
+        EXPECT_EQ(table.find(i), nullptr);
+    }
+    EXPECT_TRUE(table.empty());
+    for (int i = 0; i < 100; ++i) {
+        EXPECT_TRUE(table.insert(i, i));
+    }
+    table.clear();
+    EXPECT_TRUE(table.empty());
+    EXPECT_EQ(table.find(0), nullptr);
+    EXPECT_TRUE(table.insert(0, 99));
+    ASSERT_NE(table.find(0), nullptr);
+    EXPECT_EQ(*table.find(0), 99);
+}
+
+TEST(AuditRegression, QuadtreeMovedFromAndSize)
+{
+    mt::quadtree tree({0, 0, 100, 100});
+    EXPECT_TRUE(tree.empty());
+    EXPECT_TRUE(tree.insert({10, 10}));
+    EXPECT_TRUE(tree.insert({90, 90}));
+    EXPECT_EQ(tree.size(), 2u);
+    auto moved = std::move(tree);
+    EXPECT_TRUE(tree.empty());
+    EXPECT_EQ(tree.size(), 0u);
+    EXPECT_FALSE(tree.insert({10, 10}));
+    EXPECT_TRUE(tree.query({0, 0, 100, 100}).empty());
+    EXPECT_EQ(moved.size(), 2u);
+    EXPECT_EQ(moved.query({0, 0, 100, 100}).size(), 2u);
+}
+
+TEST(AuditRegression, BtreeIsSuccessorOnRootAndEmpty)
+{
+    mt::btree<int> tree;
+    EXPECT_TRUE(tree.empty());
+    EXPECT_FALSE(mt::is_left_successor(tree.root()));
+    EXPECT_FALSE(mt::is_right_successor(tree.root()));
+    auto r = tree.set_root(1);
+    EXPECT_FALSE(mt::is_left_successor(r));
+    EXPECT_FALSE(mt::is_right_successor(r));
+    auto l = tree.add_left(r, 2);
+    auto ri = tree.add_right(r, 3);
+    EXPECT_TRUE(mt::is_left_successor(l));
+    EXPECT_FALSE(mt::is_right_successor(l));
+    EXPECT_TRUE(mt::is_right_successor(ri));
+    EXPECT_FALSE(mt::is_left_successor(ri));
+}
+
+TEST(AuditRegression, VectorNdMultidimensionalSubscriptAndBounds)
+{
+    mt::vector_2d<int> m(3, 4, 0);
+    mt::grid<int> g(2, 2, 1);
+    mt::vector_3d<int> v3(2, 3, 4, 0);
+#if defined(__cpp_multidimensional_subscript) && __cpp_multidimensional_subscript >= 202110L
+    m[2, 3] = 42;
+    EXPECT_EQ((m[2, 3]), 42);
+    g[1, 0] = 9;
+    EXPECT_EQ((g[1, 0]), 9);
+    v3[1, 2, 3] = 77;
+    EXPECT_EQ((v3[1, 2, 3]), 77);
+#endif
+    EXPECT_EQ(v3.extent(0), 2u);
+    EXPECT_EQ(v3.extent(1), 3u);
+    EXPECT_EQ(v3.extent(2), 4u);
+    EXPECT_THROW((void)v3.extent(3), std::out_of_range);
+}
+
+TEST(AuditRegression, IteratorsEdgeCasesAndSizes)
+{
+    // Inverted numeric_range
+    auto inv = mt::numeric_range(10, 5);
+    EXPECT_TRUE(inv.empty());
+    EXPECT_EQ(inv.size(), 0);
+    EXPECT_EQ(inv.begin(), inv.end());
+
+    // unfold_iterator compares yielded value as well as state
+    auto step = [](int s) -> std::optional<std::pair<int, int>> {
+        if (s == 0)
+            return std::pair{10, 99};
+        if (s == 1)
+            return std::pair{20, 99};
+        return std::nullopt;
+    };
+    mt::unfold_iterator it_a{step, 0};
+    mt::unfold_iterator it_b{step, 1};
+    EXPECT_NE(it_a, it_b);
+
+    // Moved-from counting_output_iterator
+    mt::counting_output_iterator out;
+    *out = 1;
+    auto moved_out = std::move(out);
+    EXPECT_EQ(moved_out.count(), 1u);
+    EXPECT_EQ(out.count(), 0u);
+    *out = 2;
+    EXPECT_EQ(out.count(), 0u);
+
+    // edge_range on forward_list
+    std::forward_list<int> fl{1, 2, 3, 4};
+    std::vector<std::pair<int, int>> collected;
+    for (auto e : mt::edges(fl)) {
+        collected.push_back(e);
+    }
+    EXPECT_EQ(collected, (std::vector<std::pair<int, int>>{{1, 2}, {2, 3}, {3, 4}}));
+
+    // step_range, window_range, chunk_range sizes
+    std::vector<int> v{1, 2, 3, 4, 5};
+    EXPECT_EQ(mt::step(v, 2).size(), 3);
+    EXPECT_EQ(mt::step(v, 0).size(), 0);
+    EXPECT_TRUE(mt::step(v, 0).empty());
+    EXPECT_EQ(mt::windows(v, 3).size(), 3);
+    EXPECT_EQ(mt::windows(v, 10).size(), 0);
+    EXPECT_EQ(mt::chunks(v, 2).size(), 3);
+    EXPECT_EQ(mt::chunks(v, 0).size(), 0);
+}
+
+TEST(AuditRegression, StringExtCharconvGsubAndFastErase)
+{
+    // Linear gsub with expansion, shrinking, equal-length, and self-aliasing
+    std::string big(10000, 'a');
+    mt::gsub(big, "a", "xy");
+    EXPECT_EQ(big.size(), 20000u);
+    EXPECT_EQ(big.substr(0, 6), "xyxyxy");
+
+    std::string eq = "ababa";
+    mt::gsub(eq, "a", "z");
+    EXPECT_EQ(eq, "zbzbz");
+
+    std::string self = "abc";
+    mt::gsub(self, self, "1234");
+    EXPECT_EQ(self, "1234");
+
+    // charconv fast paths in from_string / to_string
+    EXPECT_EQ(mt::from_string<int>("  +42  "), 42);
+    EXPECT_EQ(mt::from_string<int>("-123"), -123);
+    EXPECT_EQ(mt::from_string<double>("  +3.5  "), 3.5);
+    EXPECT_THROW((void)mt::from_string<int>("+-1"), std::invalid_argument);
+    EXPECT_THROW((void)mt::from_string<int>("++1"), std::invalid_argument);
+    EXPECT_THROW((void)mt::from_string<int>("+"), std::invalid_argument);
+    EXPECT_THROW((void)mt::from_string<int>("42x"), std::invalid_argument);
+    EXPECT_THROW((void)mt::from_string<int>("999999999999999999999"), std::invalid_argument);
+    EXPECT_EQ(mt::to_string(-42), "-42");
+    EXPECT_EQ(mt::to_string(0u), "0");
+
+    EXPECT_EQ(mt::count_digits("a1b23c"), 3u);
+    EXPECT_EQ(mt::count_letters("a1b23c"), 3u);
+
+    // fast_erase on last element (no self-move)
+    std::vector<std::string> vs{"first", "last"};
+    mt::fast_erase(vs, 1);
+    EXPECT_EQ(vs, (std::vector<std::string>{"first"}));
+    mt::fast_erase(vs, 0);
+    EXPECT_TRUE(vs.empty());
+}
+
+TEST(AuditRegression, ParallelBucketSortAndPfindEdgeCases)
+{
+    std::vector<double> big(10000);
+    for (std::size_t i = 0; i < big.size(); ++i) {
+        big[i] = static_cast<double>((i * 7919) % 10000) * 0.25 - 500.0;
+    }
+    auto expected = big;
+    std::sort(expected.begin(), expected.end());
+    mt::partial_bucketsort(big);
+    EXPECT_EQ(big, expected);
+
+    // Non-finite floats fall back cleanly without UB
+    std::vector<double> nonfinite{1.0, std::numeric_limits<double>::infinity(), -2.0,
+                                  -std::numeric_limits<double>::infinity(), 0.0};
+    mt::partial_bucketsort(nonfinite);
+    EXPECT_TRUE(std::is_sorted(nonfinite.begin(), nonfinite.end()));
+
+    // pfind_if returns the leftmost matching element even with multiple matches across threads
+    std::vector<int> hay(20000, 0);
+    hay[123] = 7;
+    hay[15000] = 7;
+    auto found = mt::pfind_if(hay.begin(), hay.end(), [](int x) { return x == 7; });
+    EXPECT_EQ(found - hay.begin(), 123);
 }
 
 }  // namespace
