@@ -20,7 +20,7 @@ namespace mt {
 ///   // sum == 6, prefixes == {1, 3, 6}
 template <std::input_iterator I, std::sentinel_for<I> S, typename T, typename F,
           std::weakly_incrementable O>
-std::pair<T, O> map_accum(I first, S last, T acc, F f, O dest)
+constexpr std::pair<T, O> map_accum(I first, S last, T acc, F f, O dest)
 {
     for (; first != last; ++first, ++dest) {
         auto [next, y] = std::invoke(f, std::move(acc), *first);
@@ -31,11 +31,14 @@ std::pair<T, O> map_accum(I first, S last, T acc, F f, O dest)
 }
 
 template <std::ranges::input_range R, typename T, typename F>
-[[nodiscard]] auto map_accum(R&& range, T acc, F f)
+[[nodiscard]] constexpr auto map_accum(R&& range, T acc, F f)
 {
     using Y =
         std::tuple_element_t<1, std::invoke_result_t<F&, T, std::ranges::range_reference_t<R>>>;
     std::vector<std::remove_cvref_t<Y>> out;
+    if constexpr (std::ranges::sized_range<R>) {
+        out.reserve(static_cast<std::size_t>(std::ranges::size(range)));
+    }
     auto result = map_accum(std::ranges::begin(range), std::ranges::end(range), std::move(acc),
                             std::move(f), std::back_inserter(out));
     return std::pair{std::move(result.first), std::move(out)};
@@ -46,7 +49,7 @@ template <std::ranges::input_range R, typename T, typename F>
 /// Example:
 ///   mt::group_by(std::vector{1, 1, 2, 2, 1}, std::equal_to<>{});
 template <std::input_iterator I, std::sentinel_for<I> S, typename Pred, std::weakly_incrementable O>
-O group_by(I first, S last, Pred same, O dest)
+constexpr O group_by(I first, S last, Pred same, O dest)
 {
     while (first != last) {
         std::vector<std::iter_value_t<I>> run;
@@ -64,7 +67,7 @@ O group_by(I first, S last, Pred same, O dest)
 }
 
 template <std::ranges::input_range R, typename Pred>
-[[nodiscard]] auto group_by(R&& range, Pred same)
+[[nodiscard]] constexpr auto group_by(R&& range, Pred same)
 {
     std::vector<std::vector<std::ranges::range_value_t<R>>> out;
     group_by(std::ranges::begin(range), std::ranges::end(range), std::move(same),
@@ -80,7 +83,8 @@ template <std::input_iterator I1, std::sentinel_for<I1> S1, std::input_iterator 
           std::sentinel_for<I2> S2, typename T, typename Op1 = std::plus<>,
           typename Op2 = std::multiplies<>>
     requires(!std::convertible_to<S2, T>)
-[[nodiscard]] T inner_product(I1 a, S1 a_last, I2 b, S2 b_last, T init, Op1 add = {}, Op2 mul = {})
+[[nodiscard]] constexpr T inner_product(I1 a, S1 a_last, I2 b, S2 b_last, T init, Op1 add = {},
+                                        Op2 mul = {})
 {
     for (; a != a_last && b != b_last; ++a, ++b) {
         init = std::invoke(add, std::move(init), std::invoke(mul, *a, *b));
@@ -89,9 +93,9 @@ template <std::input_iterator I1, std::sentinel_for<I1> S1, std::input_iterator 
 }
 
 template <std::ranges::input_range R1, std::ranges::input_range R2>
-[[nodiscard]] auto inner_product(R1&& a, R2&& b)
+[[nodiscard]] constexpr auto inner_product(R1&& a, R2&& b)
 {
-    using T = std::ranges::range_value_t<R1>;
+    using T = std::remove_cvref_t<decltype(*std::ranges::begin(a) * *std::ranges::begin(b))>;
     return inner_product(std::ranges::begin(a), std::ranges::end(a), std::ranges::begin(b),
                          std::ranges::end(b), T{});
 }
@@ -102,7 +106,7 @@ template <std::ranges::input_range R1, std::ranges::input_range R2>
 ///   mt::adjacent_difference(std::vector{1, 3, 6, 10});  // {1, 2, 3, 4}
 template <std::input_iterator I, std::sentinel_for<I> S, std::weakly_incrementable O,
           typename Op = std::minus<>>
-O adjacent_difference(I first, S last, O dest, Op op = {})
+constexpr O adjacent_difference(I first, S last, O dest, Op op = {})
 {
     if (first == last) {
         return dest;
@@ -120,9 +124,12 @@ O adjacent_difference(I first, S last, O dest, Op op = {})
 }
 
 template <std::ranges::input_range R, typename Op = std::minus<>>
-[[nodiscard]] auto adjacent_difference(R&& range, Op op = {})
+[[nodiscard]] constexpr auto adjacent_difference(R&& range, Op op = {})
 {
     std::vector<std::ranges::range_value_t<R>> out;
+    if constexpr (std::ranges::sized_range<R>) {
+        out.reserve(static_cast<std::size_t>(std::ranges::size(range)));
+    }
     adjacent_difference(std::ranges::begin(range), std::ranges::end(range), std::back_inserter(out),
                         std::move(op));
     return out;
@@ -136,14 +143,14 @@ template <std::ranges::input_range R, typename Op = std::minus<>>
 ///                      [](int x) { return x % 2 == 0; });
 template <std::input_iterator I, std::sentinel_for<I> S, std::weakly_incrementable O1,
           std::weakly_incrementable O2, typename P>
-std::pair<O1, O2> partition_copy(I first, S last, O1 yes, O2 no, P pred)
+constexpr std::pair<O1, O2> partition_copy(I first, S last, O1 yes, O2 no, P pred)
 {
     auto result = std::ranges::partition_copy(first, last, yes, no, std::move(pred));
     return {result.out1, result.out2};
 }
 
 template <std::ranges::input_range R, typename P>
-[[nodiscard]] auto partition_copy(R&& range, P pred)
+[[nodiscard]] constexpr auto partition_copy(R&& range, P pred)
 {
     using T = std::ranges::range_value_t<R>;
     std::vector<T> yes;
@@ -160,13 +167,12 @@ template <std::ranges::input_range R, typename P>
 ///   // {(1,'a'), (1,'b'), (2,'a'), (2,'b')}
 template <std::input_iterator I1, std::sentinel_for<I1> S1, std::forward_iterator I2,
           std::sentinel_for<I2> S2, std::weakly_incrementable O>
-O cartesian_product(I1 a, S1 a_last, I2 b, S2 b_last, O dest)
+constexpr O cartesian_product(I1 a, S1 a_last, I2 b, S2 b_last, O dest)
 {
-    std::vector<std::iter_value_t<I2>> b_copy;
-    std::ranges::copy(b, b_last, std::back_inserter(b_copy));
     for (; a != a_last; ++a) {
-        for (const auto& y : b_copy) {
-            *dest = std::pair<std::iter_value_t<I1>, std::iter_value_t<I2>>{*a, y};
+        const auto& x = *a;
+        for (I2 cur = b; cur != b_last; ++cur) {
+            *dest = std::pair<std::iter_value_t<I1>, std::iter_value_t<I2>>{x, *cur};
             ++dest;
         }
     }
@@ -174,10 +180,14 @@ O cartesian_product(I1 a, S1 a_last, I2 b, S2 b_last, O dest)
 }
 
 template <std::ranges::input_range R1, std::ranges::forward_range R2>
-[[nodiscard]] auto cartesian_product(R1&& a, R2&& b)
+[[nodiscard]] constexpr auto cartesian_product(R1&& a, R2&& b)
 {
     using P = std::pair<std::ranges::range_value_t<R1>, std::ranges::range_value_t<R2>>;
     std::vector<P> out;
+    if constexpr (std::ranges::sized_range<R1> && std::ranges::sized_range<R2>) {
+        out.reserve(static_cast<std::size_t>(std::ranges::size(a)) *
+                    static_cast<std::size_t>(std::ranges::size(b)));
+    }
     cartesian_product(std::ranges::begin(a), std::ranges::end(a), std::ranges::begin(b),
                       std::ranges::end(b), std::back_inserter(out));
     return out;
@@ -185,13 +195,13 @@ template <std::ranges::input_range R1, std::ranges::forward_range R2>
 
 /// In-place next permutation. Returns false when wrapping to sorted order.
 template <std::bidirectional_iterator I, typename Comp = std::less<>>
-bool next_permutation(I first, I last, Comp comp = {})
+constexpr bool next_permutation(I first, I last, Comp comp = {})
 {
     return std::next_permutation(first, last, std::move(comp));
 }
 
 template <std::ranges::bidirectional_range R, typename Comp = std::less<>>
-bool next_permutation(R&& range, Comp comp = {})
+constexpr bool next_permutation(R&& range, Comp comp = {})
 {
     return next_permutation(std::ranges::begin(range), std::ranges::end(range), std::move(comp));
 }

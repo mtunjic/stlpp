@@ -15,7 +15,7 @@ namespace mt {
 ///   mt::scan(v.begin(), v.end(), out.begin(), std::plus<>{});
 ///   // out == {1, 3, 6, 10}
 template <std::input_iterator I, std::sentinel_for<I> S, std::weakly_incrementable O, typename Op>
-O scan(I first, S last, O dest, Op op)
+constexpr O scan(I first, S last, O dest, Op op)
 {
     if (first == last) {
         return dest;
@@ -32,9 +32,12 @@ O scan(I first, S last, O dest, Op op)
 }
 
 template <std::ranges::input_range R, typename Op>
-[[nodiscard]] auto scan(R&& range, Op op)
+[[nodiscard]] constexpr auto scan(R&& range, Op op)
 {
     std::vector<std::ranges::range_value_t<R>> out;
+    if constexpr (std::ranges::sized_range<R>) {
+        out.reserve(static_cast<std::size_t>(std::ranges::size(range)));
+    }
     scan(std::ranges::begin(range), std::ranges::end(range), std::back_inserter(out),
          std::move(op));
     return out;
@@ -48,7 +51,7 @@ template <std::ranges::input_range R, typename Op>
 ///   // out == {0, 1, 3}
 template <std::input_iterator I, std::sentinel_for<I> S, std::weakly_incrementable O, typename T,
           typename Op>
-O exclusive_scan(I first, S last, O dest, T init, Op op)
+constexpr O exclusive_scan(I first, S last, O dest, T init, Op op)
 {
     for (; first != last; ++first, ++dest) {
         T previous = init;
@@ -59,9 +62,12 @@ O exclusive_scan(I first, S last, O dest, T init, Op op)
 }
 
 template <std::ranges::input_range R, typename T, typename Op>
-[[nodiscard]] auto exclusive_scan(R&& range, T init, Op op)
+[[nodiscard]] constexpr auto exclusive_scan(R&& range, T init, Op op)
 {
     std::vector<T> out;
+    if constexpr (std::ranges::sized_range<R>) {
+        out.reserve(static_cast<std::size_t>(std::ranges::size(range)));
+    }
     exclusive_scan(std::ranges::begin(range), std::ranges::end(range), std::back_inserter(out),
                    std::move(init), std::move(op));
     return out;

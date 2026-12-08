@@ -17,7 +17,7 @@ namespace mt {
 ///   std::vector<int> v{0, 1, 2, 3, 4, 5};
 ///   mt::slide(v.begin() + 1, v.begin() + 3, v.begin() + 5);
 template <std::random_access_iterator I>
-[[nodiscard]] std::pair<I, I> slide(I first, I last, I p)
+[[nodiscard]] constexpr std::pair<I, I> slide(I first, I last, I p)
 {
     if (p < first) {
         return {p, std::rotate(p, first, last)};
@@ -42,6 +42,25 @@ template <std::bidirectional_iterator I, typename P>
             std::stable_partition(pos, last, pred)};
 }
 
+namespace detail {
+
+template <std::random_access_iterator I, typename P>
+constexpr I stable_partition_position_impl(I first, I last, P& p)
+{
+    const auto n = last - first;
+    if (n <= 0) {
+        return first;
+    }
+    if (n == 1) {
+        return first + static_cast<Difference_type<I>>(std::invoke(p, first) ? 1 : 0);
+    }
+    const I middle = first + half(n);
+    return std::rotate(stable_partition_position_impl(first, middle, p), middle,
+                       stable_partition_position_impl(middle, last, p));
+}
+
+}  // namespace detail
+
 /// Stable-partition by *position* predicate `p(it)` rather than `p(*it)`
 /// (Sean Parent). Requires random-access.
 ///
@@ -53,18 +72,9 @@ template <std::bidirectional_iterator I, typename P>
 ///   // even-index values first: 2 4 ^ 1 3
 template <std::random_access_iterator I, typename P>
     requires std::predicate<P&, I>
-I stable_partition_position(I first, I last, P p)
+constexpr I stable_partition_position(I first, I last, P p)
 {
-    const auto n = last - first;
-    if (n == 0) {
-        return first;
-    }
-    if (n == 1) {
-        return first + static_cast<Difference_type<I>>(std::invoke(p, first) ? 1 : 0);
-    }
-    const I middle = first + half(n);
-    return std::rotate(stable_partition_position(first, middle, p), middle,
-                       stable_partition_position(middle, last, p));
+    return detail::stable_partition_position_impl(first, last, p);
 }
 
 /// Binary search on a counted partitioned range (Stepanov).
@@ -75,7 +85,7 @@ I stable_partition_position(I first, I last, P p)
 ///   // use a true partition: {1, 2, 3, 8, 9} pred x < 5 -> point at 8
 template <std::forward_iterator I, Integer N, typename P>
     requires std::predicate<P&, std::iter_reference_t<I>>
-I partition_point_n(I first, N n, P pred)
+constexpr I partition_point_n(I first, N n, P pred)
 {
     while (n > N{0}) {
         const N h = half(n);
@@ -93,7 +103,7 @@ I partition_point_n(I first, N n, P pred)
 
 template <std::forward_iterator I, std::sentinel_for<I> S, Integer N, typename P>
     requires std::predicate<P&, std::iter_reference_t<I>>
-I partition_point_n(I first, S last, N n, P pred)
+constexpr I partition_point_n(I first, S last, N n, P pred)
 {
     return partition_point_n(first, bounded_count(first, last, n), std::move(pred));
 }
@@ -110,9 +120,9 @@ template <std::bidirectional_iterator I, typename P>
 /// Buffer-assisted stable partition (EoP). `buffer` must hold at least the
 /// number of false elements (or use `partition_stable`).
 template <std::forward_iterator I, std::forward_iterator B, typename P>
-    requires std::predicate<P&, std::iter_reference_t<I>> && std::indirectly_copyable<I, B> &&
-             std::indirectly_copyable<B, I>
-[[nodiscard]] I partition_stable_with_buffer(I first, I last, B buffer, P pred)
+    requires std::predicate<P&, std::iter_reference_t<I>> && std::indirectly_movable<I, B> &&
+             std::indirectly_movable<B, I>
+[[nodiscard]] constexpr I partition_stable_with_buffer(I first, I last, B buffer, P pred)
 {
     I write = first;
     B buf = buffer;
@@ -136,7 +146,7 @@ template <std::forward_iterator I, std::forward_iterator B, typename P>
 /// order of the `true` group is not required.
 template <std::forward_iterator I, typename P>
     requires std::predicate<P&, std::iter_reference_t<I>>
-[[nodiscard]] I partition_semistable(I first, I last, P pred)
+[[nodiscard]] constexpr I partition_semistable(I first, I last, P pred)
 {
     first = std::find_if(first, last, pred);
     if (first == last) {
@@ -158,7 +168,7 @@ template <std::forward_iterator I, typename P>
 /// Bidirectional partition (EoP name; uses `std::partition`).
 template <std::bidirectional_iterator I, typename P>
     requires std::predicate<P&, std::iter_reference_t<I>>
-[[nodiscard]] I partition_bidirectional(I first, I last, P pred)
+[[nodiscard]] constexpr I partition_bidirectional(I first, I last, P pred)
 {
     return std::partition(first, last, std::move(pred));
 }
@@ -166,7 +176,7 @@ template <std::bidirectional_iterator I, typename P>
 /// Forward partition via `std::partition` (EoP `partition_forward` name).
 template <std::forward_iterator I, typename P>
     requires std::predicate<P&, std::iter_reference_t<I>>
-[[nodiscard]] I partition_forward(I first, I last, P pred)
+[[nodiscard]] constexpr I partition_forward(I first, I last, P pred)
 {
     return std::partition(first, last, std::move(pred));
 }

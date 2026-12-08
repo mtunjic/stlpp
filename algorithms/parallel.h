@@ -29,18 +29,20 @@ inline constexpr std::size_t default_cutoff = 4096;
     return static_cast<unsigned>(std::min<std::size_t>(thread_count(), n));
 }
 
-[[nodiscard]] inline std::size_t split_at(std::size_t n, unsigned c, unsigned chunks)
+[[nodiscard]] constexpr std::size_t split_at(std::size_t n, unsigned c, unsigned chunks) noexcept
 {
     if (chunks == 0) {
         return 0;
     }
     const std::size_t q = n / chunks;
     const std::size_t r = n % chunks;
-    return q * static_cast<std::size_t>(c) + r * static_cast<std::size_t>(c) / chunks;
+    const std::size_t cc = c;
+    return cc < r ? cc * (q + 1) : r * (q + 1) + (cc - r) * q;
 }
 
 template <std::random_access_iterator I>
-[[nodiscard]] std::pair<I, I> chunk_bounds(I first, std::size_t n, unsigned c, unsigned chunks)
+[[nodiscard]] constexpr std::pair<I, I> chunk_bounds(I first, std::size_t n, unsigned c,
+                                                     unsigned chunks)
 {
     using D = std::iter_difference_t<I>;
     return {first + static_cast<D>(split_at(n, c, chunks)),
@@ -53,25 +55,12 @@ void launch_chunks(unsigned chunks, F work)
     if (chunks == 0) {
         return;
     }
-    std::vector<std::thread> workers;
+    std::vector<std::jthread> workers;
     workers.reserve(chunks - 1);
-    auto join = [&] {
-        for (auto& w : workers) {
-            if (w.joinable()) {
-                w.join();
-            }
-        }
-    };
-    try {
-        for (unsigned c = 0; c < chunks - 1; ++c) {
-            workers.emplace_back(work, c);
-        }
-        work(chunks - 1);
-    } catch (...) {
-        join();
-        throw;
+    for (unsigned c = 0; c < chunks - 1; ++c) {
+        workers.emplace_back(work, c);
     }
-    join();
+    work(chunks - 1);
 }
 
 /// Call `f(i)` for `i` in `[0, n)`. Uses up to `thread_count()` workers.
@@ -99,7 +88,7 @@ void for_index(std::size_t n, F f)
                 f(i);
             }
         } catch (...) {
-            std::lock_guard<std::mutex> lock(mu);
+            std::scoped_lock lock(mu);
             if (!eptr) {
                 eptr = std::current_exception();
             }
@@ -136,7 +125,7 @@ void for_chunks(I first, I last, F f, std::size_t cutoff = default_cutoff)
             auto [b, e] = chunk_bounds(first, static_cast<std::size_t>(n), c, chunks);
             f(b, e);
         } catch (...) {
-            std::lock_guard<std::mutex> lock(mu);
+            std::scoped_lock lock(mu);
             if (!eptr) {
                 eptr = std::current_exception();
             }

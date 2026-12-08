@@ -82,25 +82,14 @@ template <std::random_access_iterator I>
 void partial_bucketsort(I first, I last)
 {
     using T = std::iter_value_t<I>;
-    const auto n = static_cast<std::size_t>(last - first);
-    if (n < 2) {
+    using D = std::iter_difference_t<I>;
+    const D diff = last - first;
+    if (diff < 2) {
         return;
     }
+    const auto n = static_cast<std::size_t>(diff);
     if (n < par::default_cutoff || par::thread_count() <= 1) {
         std::sort(first, last);
-        return;
-    }
-
-    auto [lo_it, hi_it] = std::minmax_element(first, last);
-    const T lo = *lo_it;
-    const T hi = *hi_it;
-    if constexpr (std::floating_point<T>) {
-        if (std::any_of(first, last, [](T v) { return !std::isfinite(v); })) {
-            std::sort(first, last);
-            return;
-        }
-    }
-    if (lo == hi) {
         return;
     }
     if constexpr (std::integral<T> && sizeof(T) > sizeof(int)) {
@@ -108,17 +97,47 @@ void partial_bucketsort(I first, I last)
         return;
     }
 
+    T lo = *first;
+    T hi = lo;
+    if constexpr (std::floating_point<T>) {
+        if (!std::isfinite(lo)) {
+            std::sort(first, last);
+            return;
+        }
+    }
+    for (I it = first + 1; it != last; ++it) {
+        const T v = *it;
+        if constexpr (std::floating_point<T>) {
+            if (!std::isfinite(v)) {
+                std::sort(first, last);
+                return;
+            }
+        }
+        if (v < lo) {
+            lo = v;
+        } else if (hi < v) {
+            hi = v;
+        }
+    }
+    if (lo == hi) {
+        return;
+    }
+
     const std::size_t B =
         std::min(n, std::max<std::size_t>(static_cast<std::size_t>(par::thread_count()) * 8, 16));
     const double dlo = static_cast<double>(lo);
     const double span = static_cast<double>(hi) - dlo;
-    if (!std::isfinite(dlo) || !std::isfinite(span) || span <= 0) {
+    if (!std::isfinite(dlo) || !std::isfinite(span) || span <= 0.0) {
         std::sort(first, last);
         return;
     }
-    auto bucket_of = [dlo, span, B](T v) -> std::size_t {
-        const double t = (static_cast<double>(v) - dlo) / span;
-        auto i = static_cast<std::size_t>(t * static_cast<double>(B - 1));
+    const double scale = static_cast<double>(B - 1) / span;
+    auto bucket_of = [dlo, scale, B](T v) -> std::size_t {
+        const double scaled = (static_cast<double>(v) - dlo) * scale;
+        if (scaled <= 0.0) {
+            return 0;
+        }
+        const auto i = static_cast<std::size_t>(scaled);
         return i < B ? i : B - 1;
     };
 
@@ -127,35 +146,49 @@ void partial_bucketsort(I first, I last)
         std::sort(first, last);
         return;
     }
-    std::vector<std::vector<std::vector<T>>> local(chunks, std::vector<std::vector<T>>(B));
 
+    // Pass 1: flat per-chunk histograms (1 allocation instead of chunks * B vectors).
+    std::vector<std::size_t> hist(static_cast<std::size_t>(chunks) * B, 0);
     par::for_index(chunks, [&](std::size_t c) {
         auto [b, e] = par::chunk_bounds(first, n, static_cast<unsigned>(c), chunks);
-        auto& mine = local[c];
+        std::size_t* counts = hist.data() + c * B;
         for (; b != e; ++b) {
-            mine[bucket_of(*b)].push_back(*b);
+            ++counts[bucket_of(*b)];
         }
     });
 
-    std::vector<std::vector<T>> buckets(B);
+    // Prefix sum to compute global bucket boundaries and per-chunk scatter cursors.
+    std::vector<std::size_t> bucket_offsets(B + 1, 0);
+    std::size_t running = 0;
     for (std::size_t k = 0; k < B; ++k) {
-        std::size_t total = 0;
+        bucket_offsets[k] = running;
         for (unsigned c = 0; c < chunks; ++c) {
-            total += local[c][k].size();
-        }
-        buckets[k].reserve(total);
-        for (unsigned c = 0; c < chunks; ++c) {
-            auto& src = local[c][k];
-            buckets[k].insert(buckets[k].end(), src.begin(), src.end());
+            const std::size_t idx = static_cast<std::size_t>(c) * B + k;
+            const std::size_t cnt = hist[idx];
+            hist[idx] = running;
+            running += cnt;
         }
     }
+    bucket_offsets[B] = running;
 
-    par::for_index(B, [&](std::size_t k) { std::sort(buckets[k].begin(), buckets[k].end()); });
+    // Pass 2: contention-free parallel scatter into a single contiguous scratch buffer.
+    std::vector<T> scratch(n);
+    par::for_index(chunks, [&](std::size_t c) {
+        auto [b, e] = par::chunk_bounds(first, n, static_cast<unsigned>(c), chunks);
+        std::size_t* offsets = hist.data() + c * B;
+        for (; b != e; ++b) {
+            const T v = *b;
+            scratch[offsets[bucket_of(v)]++] = v;
+        }
+    });
 
-    I out = first;
-    for (auto& bkt : buckets) {
-        out = std::move(bkt.begin(), bkt.end(), out);
-    }
+    // Pass 3: sort each bucket in place inside `scratch` and write back in parallel.
+    par::for_index(B, [&](std::size_t k) {
+        const auto b_off = static_cast<D>(bucket_offsets[k]);
+        const auto e_off = static_cast<D>(bucket_offsets[k + 1]);
+        std::sort(scratch.begin() + b_off, scratch.begin() + e_off);
+        std::copy(scratch.begin() + b_off, scratch.begin() + e_off, first + b_off);
+    });
 }
 
 template <std::ranges::random_access_range R>

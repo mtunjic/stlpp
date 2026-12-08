@@ -3,6 +3,7 @@
 #include "parallel.h"
 
 #include <algorithm>
+#include <atomic>
 #include <functional>
 #include <iterator>
 #include <ranges>
@@ -37,21 +38,33 @@ template <std::random_access_iterator I, std::sentinel_for<I> S, typename P>
         return end;
     }
     std::vector<I> hits(chunks, end);
+    std::atomic<std::size_t> earliest_chunk{chunks};
     par::for_index(chunks, [&](std::size_t c) {
+        if (earliest_chunk.load(std::memory_order_relaxed) <= c) {
+            return;
+        }
         auto [b, e] =
             par::chunk_bounds(first, static_cast<std::size_t>(n), static_cast<unsigned>(c), chunks);
-        auto it = std::find_if(b, e, pred);
-        if (it != e) {
-            hits[c] = it;
+        constexpr D k_check_stride = 256;
+        while (b < e) {
+            if (earliest_chunk.load(std::memory_order_relaxed) <= c) {
+                return;
+            }
+            const I seg_end = (e - b > k_check_stride) ? (b + k_check_stride) : e;
+            auto it = std::find_if(b, seg_end, pred);
+            if (it != seg_end) {
+                hits[c] = it;
+                std::size_t prev = earliest_chunk.load(std::memory_order_relaxed);
+                while (c < prev &&
+                       !earliest_chunk.compare_exchange_weak(prev, c, std::memory_order_relaxed)) {
+                }
+                return;
+            }
+            b = seg_end;
         }
     });
-    I best = end;
-    for (I h : hits) {
-        if (h != end && (best == end || h < best)) {
-            best = h;
-        }
-    }
-    return best;
+    const std::size_t best_chunk = earliest_chunk.load(std::memory_order_relaxed);
+    return best_chunk < chunks ? hits[best_chunk] : end;
 }
 
 template <std::ranges::random_access_range R, typename P>

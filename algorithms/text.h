@@ -2,19 +2,28 @@
 
 #include "split.h"
 
-#include <cctype>
+#include <cstddef>
 #include <string>
 #include <string_view>
 #include <vector>
 
 namespace mt {
 
+namespace detail {
+
+[[nodiscard]] constexpr bool is_ascii_space(char c) noexcept
+{
+    return c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\v' || c == '\f';
+}
+
+}  // namespace detail
+
 /// Split on `\\n` (keeps empty lines so `unlines(lines(s))` round-trips
 /// when the input does not end with a newline).
 ///
 /// Example:
 ///   mt::lines("a\\nb\\n");  // {"a", "b", ""}
-[[nodiscard]] inline std::vector<std::string> lines(std::string_view text)
+[[nodiscard]] constexpr std::vector<std::string> lines(std::string_view text)
 {
     return split_copy(text, "\n");
 }
@@ -23,7 +32,7 @@ namespace mt {
 ///
 /// Example:
 ///   mt::unlines(std::vector<std::string>{"a", "b"});  // "a\\nb"
-[[nodiscard]] inline std::string unlines(const std::vector<std::string>& rows)
+[[nodiscard]] constexpr std::string unlines(const std::vector<std::string>& rows)
 {
     return join(rows, "\n");
 }
@@ -32,22 +41,23 @@ namespace mt {
 ///
 /// Example:
 ///   mt::words("  one  two three ");  // {"one", "two", "three"}
-[[nodiscard]] inline std::vector<std::string> words(std::string_view text)
+[[nodiscard]] constexpr std::vector<std::string> words(std::string_view text)
 {
     std::vector<std::string> out;
-    std::string token;
-    for (char c : text) {
-        if (std::isspace(static_cast<unsigned char>(c))) {
-            if (!token.empty()) {
-                out.push_back(std::move(token));
-                token.clear();
-            }
-        } else {
-            token.push_back(c);
+    const std::size_t n = text.size();
+    std::size_t i = 0;
+    while (i < n) {
+        while (i < n && detail::is_ascii_space(text[i])) {
+            ++i;
         }
-    }
-    if (!token.empty()) {
-        out.push_back(std::move(token));
+        if (i == n) {
+            break;
+        }
+        const std::size_t start = i;
+        while (i < n && !detail::is_ascii_space(text[i])) {
+            ++i;
+        }
+        out.emplace_back(text.substr(start, i - start));
     }
     return out;
 }
@@ -56,7 +66,7 @@ namespace mt {
 ///
 /// Example:
 ///   mt::unwords(std::vector<std::string>{"one", "two"});  // "one two"
-[[nodiscard]] inline std::string unwords(const std::vector<std::string>& tokens)
+[[nodiscard]] constexpr std::string unwords(const std::vector<std::string>& tokens)
 {
     return join(tokens, " ");
 }

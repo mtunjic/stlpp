@@ -19,7 +19,7 @@ namespace mt {
 ///   std::vector<int> v{1, 2, 3, 4};
 ///   mt::fold(v, 0, std::plus<>{});  // 10
 template <std::input_iterator I, std::sentinel_for<I> S, typename T, typename Op>
-[[nodiscard]] T fold(I first, S last, T init, Op op)
+[[nodiscard]] constexpr T fold(I first, S last, T init, Op op)
 {
     for (; first != last; ++first) {
         init = std::invoke(op, std::move(init), *first);
@@ -28,7 +28,7 @@ template <std::input_iterator I, std::sentinel_for<I> S, typename T, typename Op
 }
 
 template <std::ranges::input_range R, typename T, typename Op>
-[[nodiscard]] auto fold(R&& range, T init, Op op)
+[[nodiscard]] constexpr auto fold(R&& range, T init, Op op)
 {
     return fold(std::ranges::begin(range), std::ranges::end(range), std::move(init), std::move(op));
 }
@@ -36,7 +36,7 @@ template <std::ranges::input_range R, typename T, typename Op>
 /// Reduce a non-empty range with no identity (EoP `reduce_nonempty`).
 /// Precondition: `first != last`.
 template <std::input_iterator I, std::sentinel_for<I> S, typename Op>
-[[nodiscard]] auto reduce_nonempty(I first, S last, Op op)
+[[nodiscard]] constexpr auto reduce_nonempty(I first, S last, Op op)
 {
     std::iter_value_t<I> acc = *first;
     ++first;
@@ -44,7 +44,7 @@ template <std::input_iterator I, std::sentinel_for<I> S, typename Op>
 }
 
 template <std::ranges::input_range R, typename Op>
-[[nodiscard]] auto reduce_nonempty(R&& range, Op op)
+[[nodiscard]] constexpr auto reduce_nonempty(R&& range, Op op)
 {
     return reduce_nonempty(std::ranges::begin(range), std::ranges::end(range), std::move(op));
 }
@@ -69,7 +69,7 @@ template <std::random_access_iterator I, std::sentinel_for<I> S, typename T, typ
     }
     const unsigned t = par::thread_count();
     if (static_cast<std::size_t>(n) <= par::default_cutoff || t <= 1) {
-        return fold(first, last, std::move(init), std::move(op));
+        return fold(first, end, std::move(init), std::move(op));
     }
 
     const unsigned chunks = par::worker_chunks(static_cast<std::size_t>(n));
@@ -94,7 +94,7 @@ template <std::random_access_iterator I, std::sentinel_for<I> S, typename T, typ
 /// Sequential reduce for non-random-access iterators (always a left fold).
 template <std::input_iterator I, std::sentinel_for<I> S, typename T, typename Op>
     requires(!std::random_access_iterator<I>)
-[[nodiscard]] T reduce(I first, S last, T init, Op op)
+[[nodiscard]] constexpr T reduce(I first, S last, T init, Op op)
 {
     return fold(first, last, std::move(init), std::move(op));
 }
@@ -108,7 +108,7 @@ template <std::ranges::random_access_range R, typename T, typename Op>
 
 template <std::ranges::input_range R, typename T, typename Op>
     requires(!std::ranges::random_access_range<R>)
-[[nodiscard]] auto reduce(R&& range, T init, Op op)
+[[nodiscard]] constexpr auto reduce(R&& range, T init, Op op)
 {
     return fold(std::ranges::begin(range), std::ranges::end(range), std::move(init), std::move(op));
 }
@@ -133,7 +133,7 @@ template <std::ranges::random_access_range R>
 ///   std::vector<int> v{1, 2, 3, 4};
 ///   mt::reduce_balanced(v.begin(), v.end(), std::plus<>{}, 0);  // 10
 template <std::input_iterator I, std::sentinel_for<I> S, typename Op, typename T>
-[[nodiscard]] T reduce_balanced(I first, S last, Op op, T zero)
+[[nodiscard]] constexpr T reduce_balanced(I first, S last, Op op, T zero)
 {
     binary_counter<T, Op> c(std::move(op), std::move(zero));
     for (; first != last; ++first) {
@@ -143,7 +143,7 @@ template <std::input_iterator I, std::sentinel_for<I> S, typename Op, typename T
 }
 
 template <std::ranges::input_range R, typename Op, typename T>
-[[nodiscard]] auto reduce_balanced(R&& range, Op op, T zero)
+[[nodiscard]] constexpr auto reduce_balanced(R&& range, Op op, T zero)
 {
     return reduce_balanced(std::ranges::begin(range), std::ranges::end(range), std::move(op),
                            std::move(zero));

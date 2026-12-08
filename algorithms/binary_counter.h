@@ -72,9 +72,9 @@ template <Input_iterator I, Binary_operation<Value_type<I>> Op>
 template <Regular T, Binary_operation<T> Op>
 class binary_counter {
 public:
-    binary_counter(Op op, T zero) : op_(std::move(op)), zero_(std::move(zero)) {}
+    constexpr binary_counter(Op op, T zero) : op_(std::move(op)), zero_(std::move(zero)) {}
 
-    void add(T value)
+    constexpr void add(T value)
     {
         value = add_to_counter(digits_.begin(), digits_.end(), op_, std::move(value), zero_);
         if (value != zero_) {
@@ -82,18 +82,18 @@ public:
         }
     }
 
-    [[nodiscard]] T reduce() const
+    [[nodiscard]] constexpr T reduce() const
     {
         return reduce_counter(digits_.cbegin(), digits_.cend(), op_, zero_);
     }
 
-    [[nodiscard]] bool empty() const noexcept { return digits_.empty(); }
+    [[nodiscard]] constexpr bool empty() const noexcept { return digits_.empty(); }
 
-    [[nodiscard]] std::size_t size() const noexcept { return digits_.size(); }
+    [[nodiscard]] constexpr std::size_t size() const noexcept { return digits_.size(); }
 
 private:
     std::vector<T> digits_{};
-    Op op_;
+    [[no_unique_address]] Op op_;
     T zero_;
 };
 

@@ -46,7 +46,7 @@ O map(I first, S last, O dest, F f)
 
 template <std::input_iterator I, std::sentinel_for<I> S, std::weakly_incrementable O, typename F>
     requires(!std::random_access_iterator<I> || !std::random_access_iterator<O>)
-O map(I first, S last, O dest, F f)
+constexpr O map(I first, S last, O dest, F f)
 {
     for (; first != last; ++first, ++dest) {
         *dest = std::invoke(f, *first);
@@ -69,6 +69,9 @@ template <std::ranges::input_range R, typename F>
         out.resize(std::ranges::size(range));
         map(std::ranges::begin(range), std::ranges::end(range), out.begin(), std::move(f));
     } else {
+        if constexpr (std::ranges::sized_range<R>) {
+            out.reserve(static_cast<std::size_t>(std::ranges::size(range)));
+        }
         for (auto&& x : range) {
             out.push_back(std::invoke(f, x));
         }

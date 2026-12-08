@@ -8,6 +8,7 @@
 #include <functional>
 #include <iterator>
 #include <ranges>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -20,13 +21,13 @@ namespace mt {
 ///   std::vector<int> v{1, 2, 2, 4};
 ///   auto u = mt::upper_bound_n(v.begin(), 4, 2);  // *u == 4
 template <std::forward_iterator I, Integer N, typename T, typename Comp = std::less<>>
-I upper_bound_n(I first, N n, const T& value, Comp comp = {})
+constexpr I upper_bound_n(I first, N n, const T& value, Comp comp = {})
 {
     while (n > N{0}) {
         const N h = half(n);
         I middle = first;
         std::advance(middle, static_cast<Difference_type<I>>(h));
-        if (!comp(value, *middle)) {
+        if (!std::invoke(comp, value, *middle)) {
             first = ++middle;
             n -= h + N{1};
         } else {
@@ -43,13 +44,13 @@ I upper_bound_n(I first, N n, const T& value, Comp comp = {})
 ///   std::vector<int> v{1, 2, 2, 4};
 ///   auto l = mt::lower_bound_n(v.begin(), 4, 2);  // *l == 2
 template <std::forward_iterator I, Integer N, typename T, typename Comp = std::less<>>
-I lower_bound_n(I first, N n, const T& value, Comp comp = {})
+constexpr I lower_bound_n(I first, N n, const T& value, Comp comp = {})
 {
     while (n > N{0}) {
         const N h = half(n);
         I middle = first;
         std::advance(middle, static_cast<Difference_type<I>>(h));
-        if (comp(*middle, value)) {
+        if (std::invoke(comp, *middle, value)) {
             first = ++middle;
             n -= h + N{1};
         } else {
@@ -61,14 +62,14 @@ I lower_bound_n(I first, N n, const T& value, Comp comp = {})
 
 template <std::forward_iterator I, std::sentinel_for<I> S, Integer N, typename T,
           typename Comp = std::less<>>
-I upper_bound_n(I first, S last, N n, const T& value, Comp comp = {})
+constexpr I upper_bound_n(I first, S last, N n, const T& value, Comp comp = {})
 {
     return upper_bound_n(first, bounded_count(first, last, n), value, std::move(comp));
 }
 
 template <std::forward_iterator I, std::sentinel_for<I> S, Integer N, typename T,
           typename Comp = std::less<>>
-I lower_bound_n(I first, S last, N n, const T& value, Comp comp = {})
+constexpr I lower_bound_n(I first, S last, N n, const T& value, Comp comp = {})
 {
     return lower_bound_n(first, bounded_count(first, last, n), value, std::move(comp));
 }
@@ -80,25 +81,38 @@ I lower_bound_n(I first, S last, N n, const T& value, Comp comp = {})
 ///   auto [lo, hi] = mt::equal_range(v.begin(), v.end(), 2);
 ///   // distance(lo, hi) == 2
 template <std::forward_iterator I, std::sentinel_for<I> S, typename T, typename Comp = std::less<>>
-[[nodiscard]] std::pair<I, I> equal_range(I first, S last, const T& value, Comp comp = {})
+[[nodiscard]] constexpr std::pair<I, I> equal_range(I first, S last, const T& value, Comp comp = {})
 {
     first = std::ranges::lower_bound(first, last, value, comp);
     return {first, std::ranges::upper_bound(first, last, value, comp)};
 }
 
 template <std::forward_iterator I, Integer N, typename T, typename Comp = std::less<>>
-[[nodiscard]] std::pair<I, I> equal_range_n(I first, N n, const T& value, Comp comp = {})
+[[nodiscard]] constexpr std::pair<I, I> equal_range_n(I first, N n, const T& value, Comp comp = {})
 {
-    I lo = lower_bound_n(first, n, value, comp);
-    const N used = static_cast<N>(std::distance(first, lo));
-    const N rem = n - used;
-    I hi = upper_bound_n(lo, rem, value, comp);
+    I lo = first;
+    N rem = n;
+    N lo_offset = N{0};
+    while (rem > N{0}) {
+        const N h = half(rem);
+        I middle = lo;
+        std::advance(middle, static_cast<Difference_type<I>>(h));
+        if (std::invoke(comp, *middle, value)) {
+            lo = ++middle;
+            lo_offset += h + N{1};
+            rem -= h + N{1};
+        } else {
+            rem = h;
+        }
+    }
+    I hi = upper_bound_n(lo, n - lo_offset, value, comp);
     return {lo, hi};
 }
 
 template <std::forward_iterator I, std::sentinel_for<I> S, Integer N, typename T,
           typename Comp = std::less<>>
-[[nodiscard]] std::pair<I, I> equal_range_n(I first, S last, N n, const T& value, Comp comp = {})
+[[nodiscard]] constexpr std::pair<I, I> equal_range_n(I first, S last, N n, const T& value,
+                                                      Comp comp = {})
 {
     return equal_range_n(first, bounded_count(first, last, n), value, std::move(comp));
 }
@@ -111,22 +125,26 @@ template <std::forward_iterator I, std::sentinel_for<I> S, Integer N, typename T
 ///   mt::binary_insertion_sort_n(v.begin(), 4);
 ///   // v == {1, 1, 3, 4}
 template <std::random_access_iterator I, Integer N, typename Comp = std::less<>>
-void binary_insertion_sort_n(I first, N n, Comp comp = {})
+constexpr void binary_insertion_sort_n(I first, N n, Comp comp = {})
 {
-    if (n <= N{0}) {
+    if (n <= N{1}) {
         return;
     }
     for (N i = 1; i < n; ++i) {
-        std::iter_value_t<I> value = std::move(first[static_cast<Difference_type<I>>(i)]);
+        const auto idx = static_cast<Difference_type<I>>(i);
+        if (!std::invoke(comp, first[idx], first[idx - 1])) {
+            continue;
+        }
+        std::iter_value_t<I> value = std::move(first[idx]);
         I insertion = upper_bound_n(first, i, value, comp);
-        std::move_backward(insertion, first + i, first + i + 1);
+        std::move_backward(insertion, first + idx, first + idx + 1);
         *insertion = std::move(value);
     }
 }
 
 template <std::random_access_iterator I, std::sentinel_for<I> S, Integer N,
           typename Comp = std::less<>>
-void binary_insertion_sort_n(I first, S last, N n, Comp comp = {})
+constexpr void binary_insertion_sort_n(I first, S last, N n, Comp comp = {})
 {
     binary_insertion_sort_n(first, bounded_count(first, last, n), std::move(comp));
 }
@@ -137,17 +155,17 @@ void binary_insertion_sort_n(I first, S last, N n, Comp comp = {})
 /// Example:
 ///   std::vector<int> v{9, 1, 8, 2, 7, 3};
 ///   mt::sort_subrange(v.begin(), v.end(), v.begin() + 1, v.begin() + 4);
-template <std::random_access_iterator I>
-void sort_subrange(I first0, I last0, I first1, I last1)
+template <std::random_access_iterator I, typename Comp = std::less<>>
+constexpr void sort_subrange(I first0, I last0, I first1, I last1, Comp comp = {})
 {
     if (first1 == last1) {
         return;
     }
     if (first1 != first0) {
-        std::nth_element(first0, first1, last0);
+        std::nth_element(first0, first1, last0, comp);
         ++first1;
     }
-    std::partial_sort(first1, last1, last0);
+    std::partial_sort(first1, last1, last0, std::move(comp));
 }
 
 /// Write every pairwise sum `a[i] + b[j]` into `dest`, then sort that sequence
@@ -160,28 +178,59 @@ void sort_subrange(I first0, I last0, I first1, I last1)
 ///   // sums == {1, 3, 11, 13}
 template <std::input_iterator I1, std::sentinel_for<I1> S1, std::input_iterator I2,
           std::sentinel_for<I2> S2, std::weakly_incrementable O>
-O sort_sums(I1 a, S1 a_last, I2 b, S2 b_last, O dest)
+constexpr O sort_sums(I1 a, S1 a_last, I2 b, S2 b_last, O dest)
 {
-    using Sum = decltype(*a + *b);
+    using Sum = std::remove_cvref_t<decltype(*a + *b)>;
     std::vector<Value_type<I2>> b_copy;
+    if constexpr (std::sized_sentinel_for<S2, I2>) {
+        b_copy.reserve(static_cast<std::size_t>(b_last - b));
+    }
     std::ranges::copy(b, b_last, std::back_inserter(b_copy));
     std::vector<Sum> sums;
+    if constexpr (std::sized_sentinel_for<S1, I1>) {
+        sums.reserve(static_cast<std::size_t>(a_last - a) * b_copy.size());
+    }
     for (; a != a_last; ++a) {
+        const auto& x = *a;
         for (const auto& y : b_copy) {
-            sums.push_back(*a + y);
+            sums.push_back(x + y);
         }
     }
     std::sort(sums.begin(), sums.end());
-    return std::copy(sums.begin(), sums.end(), dest);
+    return std::move(sums.begin(), sums.end(), dest);
 }
 
 template <std::ranges::input_range R1, std::ranges::input_range R2>
-[[nodiscard]] auto sort_sums(R1&& a, R2&& b)
+[[nodiscard]] constexpr auto sort_sums(R1&& a, R2&& b)
 {
-    using Sum = decltype(*std::ranges::begin(a) + *std::ranges::begin(b));
+    using Sum = std::remove_cvref_t<decltype(*std::ranges::begin(a) + *std::ranges::begin(b))>;
     std::vector<Sum> out;
-    sort_sums(std::ranges::begin(a), std::ranges::end(a), std::ranges::begin(b),
-              std::ranges::end(b), std::back_inserter(out));
+    if constexpr (std::ranges::forward_range<R2>) {
+        if constexpr (std::ranges::sized_range<R1> && std::ranges::sized_range<R2>) {
+            out.reserve(static_cast<std::size_t>(std::ranges::size(a)) *
+                        static_cast<std::size_t>(std::ranges::size(b)));
+        }
+        for (const auto& x : a) {
+            for (const auto& y : b) {
+                out.push_back(x + y);
+            }
+        }
+    } else {
+        std::vector<std::ranges::range_value_t<R2>> b_copy;
+        if constexpr (std::ranges::sized_range<R2>) {
+            b_copy.reserve(static_cast<std::size_t>(std::ranges::size(b)));
+        }
+        std::ranges::copy(b, std::back_inserter(b_copy));
+        if constexpr (std::ranges::sized_range<R1>) {
+            out.reserve(static_cast<std::size_t>(std::ranges::size(a)) * b_copy.size());
+        }
+        for (const auto& x : a) {
+            for (const auto& y : b_copy) {
+                out.push_back(x + y);
+            }
+        }
+    }
+    std::sort(out.begin(), out.end());
     return out;
 }
 
@@ -193,7 +242,7 @@ template <std::ranges::input_range R1, std::ranges::input_range R2>
 ///   std::vector<int> v{9, 1, 8, 2, 7};
 ///   mt::median_sort(v.begin(), v.end());  // {1, 2, 7, 8, 9}
 template <std::random_access_iterator I, typename Comp = std::less<>>
-void median_sort(I first, I last, Comp comp = {})
+constexpr void median_sort(I first, I last, Comp comp = {})
 {
     const auto n = last - first;
     if (n < 2) {
@@ -210,7 +259,7 @@ void median_sort(I first, I last, Comp comp = {})
 }
 
 template <std::ranges::random_access_range R, typename Comp = std::less<>>
-void median_sort(R&& range, Comp comp = {})
+constexpr void median_sort(R&& range, Comp comp = {})
 {
     median_sort(std::ranges::begin(range), std::ranges::end(range), std::move(comp));
 }
